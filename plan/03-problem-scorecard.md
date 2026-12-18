@@ -1,6 +1,6 @@
 # 03 — Problem Scorecard: Pine
 
-Source: [`03-problem-selection-engine/templates/problem-scorecard.md`](../03-problem-selection-engine/templates/problem-scorecard.md)
+Source: [`03-problem-selection-engine/templates/problem-scorecard.md`](../docs/hackathon-guide/03-problem-selection-engine/templates/problem-scorecard.md)
 Event: Grok Build Hackathon Vienna — Fri 18 Dec 2026, WU Wien — build 12:00–18:00 (6 h), judging 18:00
 Team: Swathi + Musthaq (2 people)
 
@@ -17,7 +17,7 @@ Two sub-problems:
 | **Steady Hands** | Panic selling at the bottom during a crash, depeg or exploit, often based on rumours on X/Telegram | Rare but extreme (a few times a month for an active holder; big events a few times a year) |
 | **Scam Shield** | Signing a malicious approval, buying a honeypot token, connecting to a drainer airdrop site | Weekly for active on-chain users, and one mistake can empty a wallet |
 
-Closest entry in [`problems.md`](../03-problem-selection-engine/problems.md): *"Fraudulent payment alerting — users — 9/10 pain — Very high judge appeal"*. Pine is the crypto-native, voice-first version of it.
+Closest entry in [`problems.md`](../docs/hackathon-guide/03-problem-selection-engine/problems.md): *"Fraudulent payment alerting — users — 9/10 pain — Very high judge appeal"*. Pine is the crypto-native, voice-first version of it.
 
 ---
 
