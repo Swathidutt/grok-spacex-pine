@@ -9,7 +9,7 @@ Agreed shapes for Mazed/Grok ↔ FastMCP. Change only after the team agrees.
 - Facts only — never buy / hold / sell advice.
 - `risk_verdict` is deterministic rules only (no LLM).
 
-**Owners:** Dhanish = `get_price` (done). Swathi = the five tools below (`check_token_risk`, `risk_verdict` done). Musthaq wires Mazed to the MCP URL. Rohith = monitor + tunnel + Langfuse.
+**Owners:** Dhanish = `get_price` (done). Swathi = the five tools below (`check_token_risk`, `check_domain`, `risk_verdict` done). Musthaq wires Mazed to the MCP URL. Rohith = monitor + tunnel + Langfuse.
 
 ---
 
@@ -169,21 +169,45 @@ GoPlus + DexScreener (`token-pairs/v1`) + Etherscan V2, called in parallel. Fact
 
 ---
 
-### `check_domain`
+### `check_domain` — DONE (Swathi)
 
-**In:** `url` or `domain` (string).
+RDAP (domain age) + GoPlus `phishing_site`, called in parallel, plus local lookalike checks. Facts only, no verdict. Answers cached 60 s.
 
-**Out (sketch):**
+**In:** `url` (string): a full URL or a bare domain. Handles http/https, paths, ports and punycode (`xn--…`) or Unicode domains.
+
+**Out:**
 ```json
 {
   "ok": true,
-  "domain": "claim-frosty-airdrop.example",
-  "on_phishing_list": true,
+  "url": "https://uniswap-airdrop-claim.xyz/claim",
+  "domain": "uniswap-airdrop-claim.xyz",
+  "unicode_domain": null,
+  "registrable_domain": "uniswap-airdrop-claim.xyz",
+  "on_phishing_list": false,
   "domain_age_days": 4,
-  "lookalike_of": "aave.com",
-  "source": "goplus+whois"
+  "registered_at": "2026-12-14T09:00:00+00:00",
+  "is_punycode": false,
+  "is_official": false,
+  "official_brand": null,
+  "brand": "uniswap",
+  "lookalike_of": "uniswap.org",
+  "lookalike_signals": ["brand_name"],
+  "sources": ["rdap", "goplus"],
+  "missing_sources": [],
+  "errors": {},
+  "source": "lookalike-rules+rdap+goplus",
+  "fetched_at": "2026-12-18T12:55:00+00:00"
 }
 ```
+
+| Field | Notes |
+|---|---|
+| `domain` | Lowercase ASCII host (punycode form for Unicode domains); `unicode_domain` is set when they differ |
+| `lookalike_of` | Official domain being imitated, or `null`. Brands: metamask, uniswap, binance, coinbase, ledger, trezor, opensea, aave (`OFFICIAL_DOMAINS` in `domain.py`) |
+| `lookalike_signals` | `brand_name`, `digit_swap` (`un1swap`), `homoglyph` (Cyrillic look-alikes), `punycode` |
+| `on_phishing_list` / `domain_age_days` | `null` when that source is missing |
+| `missing_sources` / `errors` | `rdap` is missing when there's no record (unregistered domain, or a registry without RDAP) |
+| Bad input | `{"ok": false, "url": …, "error": "..."}` (IP addresses aren't supported) |
 
 ---
 
@@ -213,7 +237,7 @@ Gathers facts for the voice script; still no buy/sell language.
 
 ### `risk_verdict` — DONE (Swathi)
 
-**In:** `facts` = the whole `check_token_risk` output, unchanged. Pure function in `mcp_server/tools/rules.py`: no network, no LLM.
+**In:** `facts` = the whole `check_token_risk` or `check_domain` output, unchanged. Pure function in `mcp_server/tools/rules.py`: no network, no LLM.
 
 **Out:**
 ```json
@@ -235,6 +259,8 @@ Each reason is `RULE_NAME: plain text`; DANGER reasons come first. `SAFE` has `r
 | `DANGER` | `HONEYPOT`, `CANNOT_SELL_ALL`, `OWNER_CAN_RECLAIM`, `OWNER_CAN_CHANGE_BALANCE`, `HIDDEN_OWNER`, buy/sell tax ≥ 30 %, liquidity < $10k (or no pair) |
 | `CAUTION` | `MINTABLE`, `UNVERIFIED_CONTRACT`, `NEW_PAIR` (< 7 days), liquidity < $50k, tax ≥ 10 %, `DATA_MISSING` (any source failed: never SAFE on an outage), `CENTRALLY_ISSUED` |
 | `SAFE` | no rule fired |
+
+**Domain facts** (`check_domain` output): `DANGER` = `PHISHING_SITE`, `BRAND_LOOKALIKE`. `CAUTION` = `NEW_DOMAIN` (< 30 days), `PUNYCODE`, `DATA_MISSING`.
 
 **Centrally issued:** issuer-native USDT/USDC on the 7 chains (by chain + address, see `CENTRALLY_ISSUED` in `rules.py`). Their owner-power flags become one reason, `CENTRALLY_ISSUED: issuer can freeze or change balances` (CAUTION, never DANGER). Honeypot, tax and liquidity rules still apply. Live: USDT → CAUTION, USDC → SAFE.
 

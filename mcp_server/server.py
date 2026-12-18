@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from mcp_server import config
-from mcp_server.tools import prices, rules, token_risk
+from mcp_server.tools import domain, prices, rules, token_risk
 
 log = logging.getLogger("pine")
 
@@ -43,12 +43,13 @@ mcp = FastMCP(
 
 mcp.tool(annotations=READ_ONLY)(prices.get_price)
 mcp.tool(annotations=READ_ONLY)(token_risk.check_token_risk)
+mcp.tool(annotations=READ_ONLY)(domain.check_domain)
 
 
 async def risk_verdict(facts: dict[str, Any]) -> dict[str, Any]:
-    """Turn check_token_risk facts into a SAFE, CAUTION or DANGER verdict with reasons.
+    """Turn check_token_risk or check_domain facts into a SAFE, CAUTION or DANGER verdict.
 
-    Pass check_token_risk's output unchanged. Fixed rules decide, not an LLM: any DANGER
+    Pass the other tool's output unchanged. Fixed rules decide, not an LLM: any DANGER
     rule wins, and a missing data source can never be SAFE. Each reason is
     "RULE_NAME: text". Quote the reasons to the user; never invent a verdict, and never
     turn it into buy/hold/sell advice.
