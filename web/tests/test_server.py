@@ -25,7 +25,39 @@ def client(monkeypatch):
 def test_index_served(client):
     r = client.get("/")
     assert r.status_code == 200
-    assert "Call Pine" in r.text and "livekit-client" in r.text
+    assert "Pine" in r.text and "livekit-client" in r.text
+    assert "Scenarios" in r.text and "transcript" in r.text.lower()
+    assert "voice and video" in r.text.lower()
+
+
+def test_scenarios_catalog(client):
+    r = client.get("/scenarios")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] and data["count"] == 10
+    ids = {s["id"] for s in data["scenarios"]}
+    assert {"crash", "honeypot", "fake_domain", "eth_crash", "crash_context_skip"} <= ids
+
+
+def test_run_writes_brief_without_monitor(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "BRIEF_PATH", tmp_path / "demo_brief.json")
+    monkeypatch.setattr(server, "STATE_DIR", tmp_path)
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True, "scenario": "usdc_depeg"})
+
+    _mock_monitor(monkeypatch, handler)
+    r = client.post("/run", json={"scenario": "crash", "phone": "+431234"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] and data["brief"]["scenario_id"] == "crash"
+    assert data["brief"]["phone"] == "+431234"
+    assert (tmp_path / "demo_brief.json").exists()
+
+
+def test_run_unknown_scenario(client):
+    r = client.post("/run", json={"scenario": "nope"})
+    assert r.status_code == 400
 
 
 def test_token_returns_url_and_valid_join_token(client):

@@ -36,6 +36,7 @@ MAX_RESULT_BYTES = 10_000      # Percept-1 truncates results at ~14 KB
 INCIDENT_POLL_S = 2.0
 VOICE = os.getenv("PINE_VOICE", "sophie")
 AGENT_NAME = os.getenv("PINE_AGENT_NAME", "")  # empty = join every new room automatically
+DEMO_BRIEF_PATH = ROOT / ".pine_state" / "demo_brief.json"
 
 INSTRUCTIONS = """\
 You are Pine, a calm crypto safety assistant speaking on a voice call.
@@ -156,22 +157,57 @@ def incident_prompt(incident: dict[str, Any]) -> str:
     )
 
 
-async def watch_incidents(session: AgentSession, seen: str | None) -> None:
-    """Poll the monitor's incident file; speak first when a new incident_id appears."""
+def demo_brief_prompt(brief: dict[str, Any]) -> str:
+    return (
+        "Speak first: the demo dashboard just loaded a scenario for this call. "
+        f"Brief: {json.dumps(brief, default=str)}. "
+        "Follow ask_pine. Use tools (get_price, gather_crash_context, check_token_risk, check_domain, "
+        "risk_verdict) as needed. You may quote the brief's sources as demo context, and prefer live "
+        "tool output when it returns. Two or three short calm sentences. "
+        "No buy, sell or hold advice."
+    )
+
+
+def _read_demo_brief() -> dict[str, Any] | None:
+    try:
+        return json.loads(DEMO_BRIEF_PATH.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+async def watch_incidents(session: AgentSession, seen: str | None, seen_brief: str | None = None) -> None:
+    """Poll monitor incidents and dashboard demo briefs; speak first on each new one."""
     while True:
         await asyncio.sleep(INCIDENT_POLL_S)
         current = incident_state.get()
         incident_id = current.get("incident_id") if current else None
-        if not incident_id or incident_id == seen:
-            if not incident_id:
-                seen = None  # monitor was reset; the next incident is new
-            continue
-        seen = incident_id
-        log.info("new incident %s: speaking first", incident_id)
-        try:
-            await session.generate_reply(instructions=incident_prompt(current))
-        except Exception:  # noqa: BLE001 - keep watching even if one reply fails
-            log.exception("couldn't speak about incident %s", incident_id)
+        if incident_id and incident_id != seen:
+            seen = incident_id
+            log.info("new incident %s: speaking first", incident_id)
+            try:
+                await session.generate_reply(instructions=incident_prompt(current))
+            except Exception:  # noqa: BLE001
+                log.exception("couldn't speak about incident %s", incident_id)
+        elif not incident_id:
+            seen = None
+
+        brief = _read_demo_brief()
+        brief_key = None
+        if brief:
+            brief_key = f"{brief.get('scenario_id')}:{brief.get('started_at')}"
+        if brief_key and brief_key != seen_brief:
+            # Market scenarios already create an incident — don't double-speak.
+            if brief.get("kind") == "market" and incident_id:
+                seen_brief = brief_key
+                continue
+            seen_brief = brief_key
+            log.info("demo brief %s: speaking first", brief.get("scenario_id"))
+            try:
+                await session.generate_reply(instructions=demo_brief_prompt(brief))
+            except Exception:  # noqa: BLE001
+                log.exception("couldn't speak about demo brief %s", brief.get("scenario_id"))
+        elif not brief:
+            seen_brief = None
 
 
 server = AgentServer()
@@ -184,14 +220,20 @@ async def entrypoint(ctx: JobContext) -> None:
     await session.start(agent=Agent(instructions=INSTRUCTIONS, tools=TOOLS), room=ctx.room)
 
     active = incident_state.get()
+    brief = _read_demo_brief()
+    brief_key = f"{brief.get('scenario_id')}:{brief.get('started_at')}" if brief else None
     if active and active.get("incident_id"):
         await session.generate_reply(instructions=incident_prompt(active))
+    elif brief and brief.get("kind") != "market":
+        await session.generate_reply(instructions=demo_brief_prompt(brief))
     else:
         await session.generate_reply(
             instructions="Greet the user in one short sentence as Pine, and say you can check tokens, "
             "links and price moves, or look at their screen if they share it."
         )
-    watcher = asyncio.create_task(watch_incidents(session, active.get("incident_id") if active else None))
+    watcher = asyncio.create_task(
+        watch_incidents(session, active.get("incident_id") if active else None, brief_key)
+    )
     ctx.add_shutdown_callback(lambda: _cancel(watcher))
 
 
