@@ -22,18 +22,9 @@ IncidentHandler = Callable[[dict[str, Any]], Awaitable[None] | None]
 
 def _langfuse():
     """Langfuse client if keys are configured, else None (the monitor works without it)."""
-    if not (os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")):
-        return None
-    host = os.getenv("LANGFUSE_HOST", "").split("#", 1)[0].strip()
-    if host:
-        os.environ.setdefault("LANGFUSE_BASE_URL", host)
-    try:
-        from langfuse import get_client
+    from mcp_server.tracing import get_langfuse
 
-        return get_client()
-    except Exception as exc:  # noqa: BLE001 - tracing must never stop the monitor
-        log.warning("Langfuse disabled: %s", exc)
-        return None
+    return get_langfuse()
 
 
 class Monitor:

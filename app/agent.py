@@ -32,6 +32,7 @@ from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, fu
 from livekit.plugins import mazed  # noqa: E402
 
 from mcp_server.tools import crash_context, domain, prices, rules, token_risk  # noqa: E402
+from mcp_server.tracing import tool_input, trace_tool_call  # noqa: E402
 from monitor import incident as incident_state  # noqa: E402
 
 log = logging.getLogger("pine.agent")
@@ -142,19 +143,31 @@ def _shrink(result: Any) -> Any:
 
 def pine_tool(impl: Callable[..., Awaitable[dict[str, Any]]], *, timeout_s: float | None = None):
     """Expose one of Pine's async tools to the model with the same name, signature and
-    docstring, plus a timeout (timeout_s, or TOOL_TIMEOUT_S read at call time) and a size limit."""
+    docstring, plus a timeout (timeout_s, or TOOL_TIMEOUT_S read at call time) and a size limit.
+
+    Each call is traced in Langfuse as a `tool` observation when keys are configured.
+    """
 
     @functools.wraps(impl)
     async def wrapper(*args: Any, **kwargs: Any) -> Any:
         limit = timeout_s if timeout_s is not None else TOOL_TIMEOUT_S
-        try:
-            result = await asyncio.wait_for(impl(*args, **kwargs), limit)
-        except asyncio.TimeoutError:
-            return {"ok": False, "error": f"{impl.__name__} took longer than {limit:g}s"}
-        except Exception as exc:  # noqa: BLE001 - a tool error must never end the call
-            log.exception("tool %s failed", impl.__name__)
-            return {"ok": False, "error": f"{impl.__name__} failed ({type(exc).__name__})"}
-        return _shrink(result)
+
+        async def run() -> Any:
+            try:
+                result = await asyncio.wait_for(impl(*args, **kwargs), limit)
+            except asyncio.TimeoutError:
+                return {"ok": False, "error": f"{impl.__name__} took longer than {limit:g}s"}
+            except Exception as exc:  # noqa: BLE001 - a tool error must never end the call
+                log.exception("tool %s failed", impl.__name__)
+                return {"ok": False, "error": f"{impl.__name__} failed ({type(exc).__name__})"}
+            return _shrink(result)
+
+        return await trace_tool_call(
+            impl.__name__,
+            run,
+            input=tool_input(args, kwargs),
+            source="agent",
+        )
 
     return function_tool(wrapper)
 

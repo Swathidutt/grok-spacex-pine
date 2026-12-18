@@ -146,6 +146,33 @@ CoinGecko **demo** key: historical prices only for the **past 365 days**.
 
 ---
 
+## Langfuse tracing (task 22)
+
+When `LANGFUSE_PUBLIC_KEY` + `LANGFUSE_SECRET_KEY` are set (and optional `LANGFUSE_HOST`), every MCP tool call is a live Langfuse **`tool`** observation. Traces flush immediately so the project UI updates during the demo. `risk_verdict` also scores the categorical `verdict`. Without keys, tools run unchanged.
+
+The LiveKit agent (`app/agent.py`) uses the same helper, so voice-call tool use shows up too. Active monitor incidents set Langfuse `session_id` to the `incident_id`.
+
+```bash
+# .env
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_HOST=https://cloud.langfuse.com
+```
+
+Smoke one tool span:
+
+```bash
+python -c "import asyncio; from mcp_server.tracing import traced_tool; from mcp_server.tools import rules
+@traced_tool
+async def risk_verdict(facts):
+    return rules.evaluate(facts)
+print(asyncio.run(risk_verdict({'ok': True, 'url': 'x.com', 'domain': 'x.com', 'on_phishing_list': True, 'sources': ['rdap'], 'missing_sources': []})))"
+```
+
+Then open Langfuse → Traces and filter by tag `tool`.
+
+---
+
 ## Scenario harness (task 18)
 
 One command for **ten** golden paths:
@@ -184,7 +211,7 @@ Below the threshold the tool returns `triggered: false` and spends no credits.
 3. Register in `server.py`:
 
    ```python
-   mcp.tool(annotations=READ_ONLY)(module.fn)
+   mcp.tool(annotations=READ_ONLY)(traced_tool(module.fn))
    ```
 
 4. Keep tools read-only; never emit buy/hold/sell advice. Put SAFE/CAUTION/DANGER only in `risk_verdict` rules.

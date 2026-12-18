@@ -51,7 +51,7 @@ monitor.on_incident(my_handler)   # called once per new incident with the incide
 | `MONITOR_PORT` | `8100` |
 | `PINE_MCP_BASE_URL` | `http://127.0.0.1:$PINE_PORT` |
 
-If `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` are set, each incident is traced as `monitor.detect` → `rules.classify_event` with an `event_class` score.
+If `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` are set, each incident is traced as `monitor.detect` → `rules.classify_event` with an `event_class` score. Tool calls (MCP + LiveKit agent) use the same keys via `mcp_server/tracing.py` (task 22).
 
 ## Tests
 
