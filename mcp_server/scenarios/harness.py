@@ -1,7 +1,10 @@
-"""Scenario harness: crash · honeypot · fake domain · USDT CAUTION · USDC SAFE.
+"""Scenario harness: 10 golden paths for the Pine demo.
 
-Offline by default (HTTP mocked) so the demo laptop never depends on rate limits.
-Pass --live to hit GoPlus / Etherscan / RDAP for USDT, USDC, and the fake domain.
+1–5: crash · honeypot · fake domain · USDT CAUTION · USDC SAFE
+6–10: eth crash · official domain SAFE · new domain CAUTION · low liquidity DANGER ·
+      crash-context skip below threshold
+
+Offline by default (HTTP mocked). Pass --live for live GoPlus/Etherscan/RDAP where applicable.
 
 Run:
   python -m mcp_server.scenarios.harness
@@ -20,15 +23,18 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Awaitable
 
-from mcp_server.tools import domain, prices, rules, token_risk
+from mcp_server.tools import crash_context, domain, prices, token_risk
 from mcp_server.tools.rules import evaluate
 from monitor.rules import classify_event
 
 USDT_ETH = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
 USDC_ETH = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
-# Synthetic "FROSTY" honeypot address used in fixtures (not a live chain call offline).
+# Synthetic addresses used in fixtures (not live chain calls offline).
 FROSTY_ADDR = "0x1111111111111111111111111111111111111111"
+THIN_POOL_ADDR = "0x2222222222222222222222222222222222222222"
 FAKE_AIRDROP = "https://uniswap-airdrop-claim.xyz/claim"
+OFFICIAL_UNISWAP = "https://app.uniswap.org/swap"
+NEW_DOMAIN = "frosty-rewards.com"
 
 
 @dataclass
@@ -60,40 +66,53 @@ def _rule_names(verdict: dict[str, Any]) -> list[str]:
 
 # --- fixtures for offline HTTP ------------------------------------------------
 
-def _install_token_mocks(monkey: dict[str, Any], *, honeypot: bool = False, address: str = FROSTY_ADDR) -> None:
-    """Patch token_risk._get_json for a Frosty-like or clean token."""
+def _install_token_mocks(
+    monkey: dict[str, Any],
+    *,
+    honeypot: bool = False,
+    address: str = FROSTY_ADDR,
+    liquidity_usd: float | None = None,
+    sell_tax: str | None = None,
+    verified: bool | None = None,
+) -> None:
+    """Patch token_risk._get_json for a Frosty-like, thin-pool, or clean token."""
     now_ms = time.time() * 1000
     addr = address.lower()
+    if liquidity_usd is None:
+        liquidity_usd = 900.0 if honeypot else 50_000_000.0
+    if sell_tax is None:
+        sell_tax = "0.99" if honeypot else "0"
+    if verified is None:
+        verified = not honeypot
 
     async def fake(source: str, url: str, params: dict[str, Any] | None = None) -> Any:
         if source == "goplus":
             row = {
-                "token_name": "Frosty" if honeypot else "USD Coin",
-                "token_symbol": "FROST" if honeypot else "USDC",
+                "token_name": "Frosty" if honeypot or liquidity_usd < 10_000 else "Token",
+                "token_symbol": "FROST" if honeypot else "TKN",
                 "is_honeypot": "1" if honeypot else "0",
                 "is_mintable": "1" if honeypot else "0",
                 "owner_change_balance": "1" if honeypot else "0",
                 "can_take_back_ownership": "1" if honeypot else "0",
                 "hidden_owner": "1" if honeypot else "0",
                 "buy_tax": "0.05" if honeypot else "0",
-                "sell_tax": "0.99" if honeypot else "0",
+                "sell_tax": sell_tax,
                 "is_in_dex": "1",
-                "is_open_source": "0" if honeypot else "1",
+                "is_open_source": "1" if verified else "0",
                 "holder_count": "42",
             }
             return {"code": 1, "message": "OK", "result": {addr: row}}
         if source == "dexscreener":
-            liq = 900.0 if honeypot else 50_000_000.0
-            age_days = 2 if honeypot else 900
+            age_days = 2 if honeypot or liquidity_usd < 10_000 else 900
             return [
                 {
                     "dexId": "uniswap",
-                    "liquidity": {"usd": liq},
+                    "liquidity": {"usd": liquidity_usd},
                     "pairCreatedAt": now_ms - age_days * 86_400_000,
                 }
             ]
         if source == "etherscan":
-            code = "" if honeypot else "contract USDC {}"
+            code = "contract X {}" if verified else ""
             return {"status": "1", "message": "OK", "result": [{"SourceCode": code, "ContractName": "X"}]}
         raise AssertionError(source)
 
@@ -137,7 +156,12 @@ def _install_usdt_usdc_mocks(which: str) -> Callable[[], None]:
     return restore
 
 
-def _install_domain_mock(host: str = "uniswap-airdrop-claim.xyz", age_days: int = 3) -> Callable[[], None]:
+def _install_domain_mock(
+    host: str = "uniswap-airdrop-claim.xyz",
+    age_days: int = 3,
+    *,
+    phishing: bool = False,
+) -> Callable[[], None]:
     import httpx
 
     original = domain._get
@@ -156,7 +180,10 @@ def _install_domain_mock(host: str = "uniswap-airdrop-claim.xyz", age_days: int 
                 },
             )
         if source == "goplus":
-            return httpx.Response(200, json={"code": 1, "message": "OK", "result": {"phishing_site": 0}})
+            return httpx.Response(
+                200,
+                json={"code": 1, "message": "OK", "result": {"phishing_site": 1 if phishing else 0}},
+            )
         raise AssertionError(source)
 
     domain._get = fake  # type: ignore[assignment]
@@ -171,6 +198,7 @@ def _install_domain_mock(host: str = "uniswap-airdrop-claim.xyz", age_days: int 
 
 async def scenario_crash(live: bool = False) -> ScenarioResult:
     """USDC depeg override reading → monitor classifies DEPEG (demo crash button)."""
+    del live  # deterministic; no network
     reading = {
         "ok": True,
         "asset": "USDC",
@@ -179,13 +207,6 @@ async def scenario_crash(live: bool = False) -> ScenarioResult:
         "vs_currency": "usd",
         "source": "demo-simulation",
     }
-    if live:
-        # Also prove ETH crash threshold fires on a synthetic -20% move.
-        eth = classify_event(
-            {"ok": True, "asset": "ETH", "price": 2000.0, "change_24h_pct": -20.0, "vs_currency": "usd"}
-        )
-        if eth["event"] != "CRASH":
-            return ScenarioResult("crash", False, "DEPEG(+ETH CRASH)", eth["event"], eth)
     event = classify_event(reading)
     ok = event["event"] == "DEPEG"
     return ScenarioResult(
@@ -324,12 +345,131 @@ async def scenario_usdc_safe(live: bool = False) -> ScenarioResult:
             restore()
 
 
+async def scenario_eth_crash(live: bool = False) -> ScenarioResult:
+    """ETH −20% 24h move → monitor classifies CRASH."""
+    del live
+    reading = {
+        "ok": True,
+        "asset": "ETH",
+        "price": 1600.0,
+        "change_24h_pct": -20.0,
+        "vs_currency": "usd",
+        "source": "demo-simulation",
+    }
+    event = classify_event(reading)
+    ok = event["event"] == "CRASH"
+    return ScenarioResult(
+        "eth_crash",
+        ok,
+        "CRASH",
+        event["event"],
+        {"reading": reading, "classification": event},
+        None if ok else f"expected CRASH, got {event['event']}",
+    )
+
+
+async def scenario_official_domain_safe(live: bool = False) -> ScenarioResult:
+    """Official Uniswap host → SAFE."""
+    restore = None
+    try:
+        if not live:
+            restore = _install_domain_mock(host="uniswap.org", age_days=2944)
+        facts = await domain.check_domain(OFFICIAL_UNISWAP)
+        verdict = evaluate(facts)
+        ok = verdict.get("verdict") == "SAFE" and facts.get("is_official") is True
+        return ScenarioResult(
+            "official_domain_safe",
+            ok,
+            "SAFE (official)",
+            f"{verdict.get('verdict')} (official={facts.get('is_official')})",
+            {"domain": facts.get("registrable_domain"), "verdict": verdict},
+            None if ok else "official Uniswap domain did not yield SAFE",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return ScenarioResult("official_domain_safe", False, "SAFE (official)", "error", error=str(exc))
+    finally:
+        if restore:
+            restore()
+
+
+async def scenario_new_domain_caution(live: bool = False) -> ScenarioResult:
+    """Brand-new unknown domain → CAUTION (NEW_DOMAIN)."""
+    restore = None
+    try:
+        if not live:
+            restore = _install_domain_mock(host=NEW_DOMAIN, age_days=3)
+        facts = await domain.check_domain(NEW_DOMAIN)
+        verdict = evaluate(facts)
+        ok = verdict.get("verdict") == "CAUTION" and "NEW_DOMAIN" in _rule_names(verdict)
+        return ScenarioResult(
+            "new_domain_caution",
+            ok,
+            "CAUTION (NEW_DOMAIN)",
+            f"{verdict.get('verdict')} ({', '.join(_rule_names(verdict))})",
+            {"domain_age_days": facts.get("domain_age_days"), "verdict": verdict},
+            None if ok else "new domain did not yield CAUTION/NEW_DOMAIN",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return ScenarioResult("new_domain_caution", False, "CAUTION (NEW_DOMAIN)", "error", error=str(exc))
+    finally:
+        if restore:
+            restore()
+
+
+async def scenario_low_liquidity_danger(live: bool = False) -> ScenarioResult:
+    """Thin DEX pool (< $10k) → DANGER (LOW_LIQUIDITY)."""
+    del live
+    patches: dict[str, Any] = {}
+    _install_token_mocks(patches, honeypot=False, address=THIN_POOL_ADDR, liquidity_usd=4_200.0, verified=True)
+
+    def restore() -> None:
+        if "token" in patches:
+            token_risk._get_json = patches["token"]  # type: ignore[assignment]
+
+    try:
+        facts = await token_risk.check_token_risk(THIN_POOL_ADDR)
+        verdict = evaluate(facts)
+        ok = verdict.get("verdict") == "DANGER" and "LOW_LIQUIDITY" in _rule_names(verdict)
+        return ScenarioResult(
+            "low_liquidity_danger",
+            ok,
+            "DANGER (LOW_LIQUIDITY)",
+            f"{verdict.get('verdict')} ({', '.join(_rule_names(verdict))})",
+            {"liquidity_usd": facts.get("liquidity_usd"), "verdict": verdict},
+            None if ok else "thin pool did not yield DANGER/LOW_LIQUIDITY",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return ScenarioResult("low_liquidity_danger", False, "DANGER (LOW_LIQUIDITY)", "error", error=str(exc))
+    finally:
+        restore()
+
+
+async def scenario_crash_context_skip(live: bool = False) -> ScenarioResult:
+    """Small −2% move stays under threshold → gather_crash_context does not scrape."""
+    del live
+    out = await crash_context.gather_crash_context("ETH", change_24h_pct=-2.0, threshold_pct=5.0)
+    ok = out.get("ok") is True and out.get("triggered") is False and out.get("sources") == []
+    return ScenarioResult(
+        "crash_context_skip",
+        ok,
+        "triggered=false",
+        f"triggered={out.get('triggered')} sources={len(out.get('sources') or [])}",
+        {"result": {k: out.get(k) for k in ("ok", "triggered", "observed_loss_pct", "threshold_pct", "note")}},
+        None if ok else "expected gather_crash_context to skip below threshold",
+    )
+
+
 SCENARIOS: dict[str, ScenarioFn] = {
     "crash": scenario_crash,
     "honeypot": scenario_honeypot,
     "fake_domain": scenario_fake_domain,
     "usdt_caution": scenario_usdt_caution,
     "usdc_safe": scenario_usdc_safe,
+    "eth_crash": scenario_eth_crash,
+    "official_domain_safe": scenario_official_domain_safe,
+    "new_domain_caution": scenario_new_domain_caution,
+    "low_liquidity_danger": scenario_low_liquidity_danger,
+    "crash_context_skip": scenario_crash_context_skip,
 }
 
 
@@ -366,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pine demo scenario harness (task 18)")
     parser.add_argument("--live", action="store_true", help="Hit live GoPlus/Etherscan/RDAP where applicable")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
-    parser.add_argument("scenarios", nargs="*", help="Subset of scenario names (default: all five)")
+    parser.add_argument("scenarios", nargs="*", help="Subset of scenario names (default: all ten)")
     args = parser.parse_args(argv)
 
     # Ensure price overrides from a previous demo don't leak into classify tests.
