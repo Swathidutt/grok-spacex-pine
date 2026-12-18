@@ -4,8 +4,8 @@ Run from the repo root:  python -m web.server   ->  http://127.0.0.1:8200
   GET  /              dashboard (web/index.html)
   GET  /demo-scam     fake airdrop page for the Scam Shield demo (web/demo-scam.html)
   GET  /scenarios     10 demo scenarios (catalog)
-  GET  /portfolio     synthetic (or linked) watched portfolio for the dashboard
-  POST /portfolio/connect   {"address": "0x…"} read-only link stub for a real wallet
+  GET  /portfolio     synthetic demo book, or linked-stub (address saved; holdings still synthetic)
+  POST /portfolio/connect   {"address": "0x…"} save read-only address stub (no live balances)
   POST /portfolio/disconnect  clear linked address; back to synthetic demo data
   POST /run           {"scenario": "<id>"} → optional monitor crash + demo brief
   POST /token         LiveKit join token for a fresh room (dispatches named agent)
@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from datetime import timedelta
 from pathlib import Path
@@ -55,6 +56,9 @@ PORTFOLIO_LINK_PATH = STATE_DIR / "portfolio_link.json"
 
 # Demo USD marks for synthetic holdings when the monitor is down (Lena's pitch numbers).
 _DEMO_MARK_USD = {"ETH": 2400.0, "USDC": 1.0, "USDT": 1.0}
+
+# Shared HTTP client for monitor proxy (created in lifespan).
+_http: httpx.AsyncClient | None = None
 
 
 def _eth_address_ok(addr: str) -> bool:
@@ -182,15 +186,15 @@ async def portfolio_get(_: Request) -> JSONResponse:
         return JSONResponse(
             {
                 "ok": True,
-                "mode": "connected",
-                "source": "read-only-address",
+                "mode": "linked-stub",
+                "source": "read-only-address-stub",
                 "address": link["address"],
                 "label": link.get("label") or "Linked wallet",
                 "holdings": holdings,
                 "total_usd": total,
                 "note": (
-                    "Address linked for the demo UI. Live chain balances are not fetched yet — "
-                    "holdings stay on Lena’s synthetic book until on-chain read is wired."
+                    "Address saved for the demo UI only. Holdings remain Lena’s synthetic book — "
+                    "not live on-chain balances."
                 ),
                 "connect_ready": True,
             }
@@ -204,7 +208,7 @@ async def portfolio_get(_: Request) -> JSONResponse:
             "label": "Lena · demo portfolio",
             "holdings": holdings,
             "total_usd": total,
-            "note": "Synthetic pitch data. Connect a read-only address when you want a real wallet watch.",
+            "note": "Synthetic pitch data. Save a read-only address to label the demo book — balances stay synthetic.",
             "connect_ready": True,
         }
     )
@@ -230,7 +234,7 @@ async def portfolio_connect(request: Request) -> JSONResponse:
         "read_only": True,
     }
     PORTFOLIO_LINK_PATH.write_text(json.dumps(payload, indent=2))
-    return JSONResponse({"ok": True, "mode": "connected", "address": address, "label": label, "read_only": True})
+    return JSONResponse({"ok": True, "mode": "linked-stub", "address": address, "label": label, "read_only": True})
 
 
 async def portfolio_disconnect(_: Request) -> JSONResponse:
@@ -242,19 +246,27 @@ async def _proxy(method: str, path: str, body: bytes = b"") -> JSONResponse:
     headers = {"Content-Type": "application/json"}
     if _env("PINE_TOKEN"):
         headers["Authorization"] = f"Bearer {_env('PINE_TOKEN')}"
+    client = _http
+    own = False
+    if client is None:
+        client = httpx.AsyncClient(timeout=20.0)
+        own = True
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        try:
             resp = await client.request(method, f"{MONITOR_URL}{path}", content=body or None, headers=headers)
+        except httpx.HTTPError as exc:
+            return JSONResponse(
+                {"ok": False, "error": f"monitor unreachable at {MONITOR_URL} ({exc.__class__.__name__})"},
+                status_code=502,
+            )
         try:
             data = resp.json()
         except ValueError:
             data = {"ok": False, "error": f"monitor returned HTTP {resp.status_code}"}
         return JSONResponse(data, status_code=resp.status_code)
-    except httpx.HTTPError as exc:
-        return JSONResponse(
-            {"ok": False, "error": f"monitor unreachable at {MONITOR_URL} ({exc.__class__.__name__})"},
-            status_code=502,
-        )
+    finally:
+        if own:
+            await client.aclose()
 
 
 async def crash(request: Request) -> JSONResponse:
@@ -331,6 +343,17 @@ async def opening(_: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "text": text})
 
 
+@asynccontextmanager
+async def lifespan(_: Starlette):
+    global _http
+    _http = httpx.AsyncClient(timeout=20.0)
+    try:
+        yield
+    finally:
+        await _http.aclose()
+        _http = None
+
+
 app = Starlette(
     routes=[
         Route("/", index, methods=["GET"]),
@@ -346,7 +369,8 @@ app = Starlette(
         Route("/crash", crash, methods=["POST"]),
         Route("/reset", reset, methods=["POST"]),
         Route("/status", status, methods=["GET"]),
-    ]
+    ],
+    lifespan=lifespan,
 )
 
 
