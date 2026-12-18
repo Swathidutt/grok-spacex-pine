@@ -11,7 +11,7 @@
 
 Each tool result is kept under 10 KB and 25 s (Percept-1's limits are ~14 KB and 55 s).
 
-**Speaks first:** the agent polls `.pine_state/active_incident.json` every 2 s. When the monitor writes a new `incident_id`, Pine calls `get_price` and explains the incident calmly. If an incident is already active when the user joins, Pine opens with it instead of a greeting.
+**Speaks first:** when the call opens, Pine reads a fixed situation report for the active demo brief (`.pine_state/demo_brief.json`) or monitor incident, or a one-line greeting if there is neither. The text comes from `app/opening.py` and is spoken with tools turned off, so it is the same every time; the dashboard shows the same text via `GET /opening`. After that the agent polls both files every 2 s and reports each new brief or `incident_id` the same way (a market brief and its incident are announced once, not twice). Ask a follow-up to get live tool data.
 
 ## Setup
 
@@ -30,7 +30,7 @@ LIVEKIT_API_KEY=...                   # LiveKit Cloud > your project > Settings 
 LIVEKIT_API_SECRET=...
 ```
 
-Optional: `PINE_VOICE` (`sophie` default, or `derek`), `PINE_AGENT_NAME` (leave empty so the agent joins every new room automatically), `PINE_ENV_FILE` (load an extra `.env` from another path).
+Optional: `PINE_VOICE` (`sophie` default, or `derek`), `PINE_AGENT_NAME` (default `pine`; the agent only joins rooms it is explicitly dispatched to, and the dashboard's `/token` dispatches this name, so keep the two in sync), `PINE_ENV_FILE` (load an extra `.env` from another path).
 
 ## Run
 
@@ -55,8 +55,8 @@ curl -X POST localhost:8100/reset # clear before the next run
 ## Connect with the Agents Playground
 
 1. Open https://agents-playground.livekit.io and sign in with LiveKit Cloud.
-2. Pick the **same project** as `LIVEKIT_URL`, then **Connect**. A new room is created and the running agent joins it (leave `PINE_AGENT_NAME` empty, or enter the same name in the playground's agent settings).
-3. Allow the microphone. Pine greets you.
+2. Pick the **same project** as `LIVEKIT_URL`, then **Connect**. A new room is created. Enter `pine` (or your `PINE_AGENT_NAME`) as the agent name in the playground's settings so the agent is dispatched to it.
+3. Allow the microphone. Pine greets you (or reads the report for an active incident).
 4. Turn on the camera or screen share and ask "is this safe?" about a token address or URL on screen. Percept-1 looks at the shared track when the question is about what's shown.
 
 If your playground version has no screen-share button, use any LiveKit frontend that can publish a screen-share track with the same project (the token must allow video publishing).

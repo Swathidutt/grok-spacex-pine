@@ -1,6 +1,6 @@
 """gather_crash_context: when an asset/portfolio drops ≥ threshold, scrape X + news via Olostep.
 
-Returns raw source snippets (not advice). Grok turns them into a calm explanation.
+Returns raw source snippets (not advice). The voice model (Mazed Percept-1) turns them into a calm explanation.
 """
 
 from __future__ import annotations

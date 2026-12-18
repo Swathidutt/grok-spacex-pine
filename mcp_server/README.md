@@ -1,6 +1,6 @@
 # Pine MCP server
 
-FastMCP tool server over **streamable HTTP**. Mazed/Grok call tools here; the monitor hits the demo crash hook.
+FastMCP tool server over **streamable HTTP**. MCP clients (e.g. the Inspector, or any MCP-capable agent) call tools here; the monitor hits the demo crash hook. In a voice call, Pine's agent runs the same tools in-process.
 
 Tool shapes: [`../shared/tool_contract.md`](../shared/tool_contract.md).
 
