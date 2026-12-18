@@ -46,8 +46,9 @@ plan-run.log
 # Pine runtime state (active incident)
 .pine_state/
 
-# OpenScreen media + projects (keep recordings/README.md)
+# OpenScreen media + projects (keep README + tracked demo MP4 via Git LFS)
 recordings/*
 !recordings/README.md
+!recordings/*.mp4
 *.openscreen
 
