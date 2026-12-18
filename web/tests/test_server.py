@@ -51,16 +51,22 @@ def test_portfolio_synthetic_and_connect(client, monkeypatch, tmp_path):
     assets = {h["asset"] for h in data["holdings"]}
     assert {"ETH", "USDC", "USDT"} <= assets
     assert data["total_usd"] > 0
+    synthetic_holdings = data["holdings"]
 
     bad = client.post("/portfolio/connect", json={"address": "not-an-address"})
     assert bad.status_code == 400
 
     addr = "0x1111111111111111111111111111111111111111"
     ok = client.post("/portfolio/connect", json={"address": addr, "label": "Lena main"})
-    assert ok.status_code == 200 and ok.json()["mode"] == "connected"
+    assert ok.status_code == 200 and ok.json()["mode"] == "linked-stub"
 
     linked = client.get("/portfolio").json()
-    assert linked["mode"] == "connected" and linked["address"] == addr
+    assert linked["mode"] == "linked-stub" and linked["address"] == addr
+    # Address stub only — holdings stay on the synthetic demo book.
+    assert linked["holdings"] == synthetic_holdings
+    assert linked["source"] == "read-only-address-stub"
+    assert "synthetic" in linked["note"].lower()
+    assert "not live" in linked["note"].lower()
 
     cleared = client.post("/portfolio/disconnect")
     assert cleared.status_code == 200 and cleared.json()["mode"] == "synthetic"
@@ -149,8 +155,8 @@ def test_get_token_not_allowed(client):
 
 
 def _mock_monitor(monkeypatch, handler):
-    real = httpx.AsyncClient
-    monkeypatch.setattr(server.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=20.0)
+    monkeypatch.setattr(server, "_http", mock_client)
 
 
 def test_proxy_forwards_to_monitor_with_server_side_token(client, monkeypatch):

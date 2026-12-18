@@ -15,8 +15,8 @@ python -m web.server             # open http://127.0.0.1:8200
 ```
 
 1. Enter an optional notify number (stored in the browser only for the demo label).
-2. Select a scenario → portfolio + sources appear.
-3. **Run & call** resets the monitor and fires its hook when needed, writes `.pine_state/demo_brief.json`, and starts the call.
+2. Select a scenario → stage shows the title/blurb (portfolio card stays above; sources load on run).
+3. **Run & call** loads the brief and sources, resets the monitor and fires its hook when needed, writes `.pine_state/demo_brief.json`, and starts the call.
 4. The transcript opens with Pine's report (from `GET /opening`), then follows the call live.
 5. Earlier calls appear under **Call history**; **Clear history** empties it. The header button switches dark mode.
 
@@ -31,8 +31,8 @@ Footer note: full Mazed voice/video (including outbound phone) is possible; this
 | GET | `/scenarios` | Catalog of 10 scenarios |
 | POST | `/run` | `{"scenario":"crash","phone":"+43…"}` → brief + optional monitor crash |
 | GET | `/brief` | Current demo brief |
-| GET | `/portfolio` | Synthetic (or linked) watched portfolio for the dashboard card |
-| POST | `/portfolio/connect` | `{"address":"0x…"}` — store a read-only wallet link stub |
+| GET | `/portfolio` | Synthetic demo book (`mode: synthetic`), or address-saved stub (`mode: linked-stub`) still using synthetic holdings |
+| POST | `/portfolio/connect` | `{"address":"0x…"}` — save a read-only address stub (does not fetch live balances) |
 | POST | `/portfolio/disconnect` | Clear linked address; back to synthetic demo data |
 | POST | `/token` | Fresh LiveKit join token; dispatches the agent named by `PINE_AGENT_NAME` (default `pine`) |
 | GET | `/opening` | Opening report text for the active brief or incident (`app/opening.py`) |

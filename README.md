@@ -22,7 +22,7 @@ Both happen fast and alone, often at 3 am, with nobody to ask.
 | 📞 **Voice + vision call** | Pine talks with you live on a LiveKit call. **Mazed Percept-1** is the realtime model: it hears you, speaks, and sees your camera or screen share. Show it a token page or a website and ask "is this safe?". | `app/agent.py` |
 | 🛠️ **Tools** | Pine calls real data sources instead of guessing (table below). | `mcp_server/tools/` |
 | 🚨 **Monitor, speaks first** | A monitor watches USDC and ETH prices. When a deterministic rule fires (depeg or crash), it opens an incident, and Pine **speaks first**: within about 2 s it reads a short, fixed situation report (built in `app/opening.py`, no tool calls) so the opening is the same every time. | `monitor/` |
-| 🌐 **Demo dashboard** | Pick one of 10 scenarios (USDC depeg, ETH crash, honeypot token, fake airdrop site, …): Lena's read-only portfolio and the X/news sources appear. **Run & call** fires the crash if needed and starts the call, and Pine opens with a report on that scenario (also shown at the top of the live transcript). **Share screen**, **End call**, **Reset**, a **call history** of past runs and a **dark mode** toggle. Each call gets a fresh LiveKit room, and its join token dispatches the `pine` agent to it. | `web/`, `app/opening.py` |
+| 🌐 **Demo dashboard** | Pick one of 10 scenarios (USDC depeg, ETH crash, honeypot token, fake airdrop site, …). **Run & call** loads Lena's synthetic portfolio brief and X/news sources, fires the crash if needed, and starts the call; Pine opens with a report on that scenario (also shown at the top of the live transcript). **Share screen**, **End call**, **Reset**, a **call history** of past runs and a **dark mode** toggle. Each call gets a fresh LiveKit room, and its join token dispatches the `pine` agent to it. | `web/`, `app/opening.py` |
 | 🔭 **Tracing** | Every tool call (in the voice agent and on the MCP server) is a **Langfuse** `tool` observation, and each monitor incident is a `monitor.detect` trace with the rule's decision as a score. A crash's incident id is the Langfuse session, so one session shows the whole story. | `mcp_server/tracing.py`, `monitor/loop.py` |
 | 🔌 **MCP server** | The same tools exposed over MCP (FastMCP, streamable HTTP, optional bearer token), plus a demo price override that the crash button uses. | `mcp_server/server.py` |
 
@@ -142,7 +142,7 @@ python -m web.server            # 4. demo page (:8200)
 
 Open **http://127.0.0.1:8200**:
 
-1. Pick a scenario, e.g. **USDC depeg**. Lena's portfolio and the X/news sources appear.
+1. Pick a scenario, e.g. **USDC depeg**, then **Run & call**. Lena's brief and the X/news sources appear.
 2. Click **Run & call** and allow the microphone. For crash scenarios it clears any old incident and fires the monitor. Pine opens the call with a short report on the scenario, and the same text appears at the top of the transcript.
 3. For Scam Shield, open **🛡️ Scam Shield demo**, click **Share screen** and share that tab. Pine says DANGER (brand lookalike).
 4. Click **End call**. Past calls stay in **Call history** (stored in your browser). **Reset** clears the monitor and the brief.

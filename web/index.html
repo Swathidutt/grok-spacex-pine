@@ -152,6 +152,13 @@
   .pf-row .val {
     font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.05rem;
   }
+  .pf-row .mark-tag {
+    font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--muted); margin-left: 6px;
+  }
+  .live-degraded #prices,
+  .live-degraded #incident { opacity: 0.55; }
+  .live-degraded #pfBadge { opacity: 0.75; }
   .pf-foot {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
@@ -459,7 +466,7 @@
         <h2>Situation</h2>
         <div class="panel-body">
           <div id="stage">
-            <p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the brief Pine will use on the call.</p>
+            <p class="stage-blurb">Select a scenario, then Run &amp; call to load the brief and sources Pine will use on the call.</p>
           </div>
           <div class="actions">
             <button id="run" class="action" disabled>Run &amp; call</button>
@@ -645,14 +652,16 @@ async function selectScenario(id) {
   const meta = scenarios.find((s) => s.id === id);
   $("stage").innerHTML = `<p class="stage-title"></p><p class="stage-blurb"></p>`;
   $("stage").querySelector(".stage-title").textContent = meta?.title || id;
-  $("stage").querySelector(".stage-blurb").textContent = meta?.blurb || "";
+  $("stage").querySelector(".stage-blurb").textContent =
+    (meta?.blurb ? meta.blurb + " " : "") + "Press Run & call to load the brief and sources.";
 }
 
 function renderBrief(data) {
   brief = data;
   const sit = data.situation || {};
-  const danger = /DANGER|DEPEG|CRASH/i.test(JSON.stringify(sit));
-  const warn = /CAUTION/i.test(JSON.stringify(sit));
+  const verdictBits = [sit.event, sit.expected_verdict].filter(Boolean).join(" ");
+  const danger = /DANGER|DEPEG|CRASH/i.test(verdictBits);
+  const warn = /CAUTION/i.test(verdictBits);
   const stage = $("stage");
   stage.innerHTML = "";
 
@@ -669,10 +678,7 @@ function renderBrief(data) {
 
   const impact = document.createElement("p");
   impact.className = "impact-note";
-  const assets = (data.portfolio || []).map((h) => h.asset).filter(Boolean);
-  impact.textContent = assets.length
-    ? "Watched book (above): " + assets.join(", ") + " — scenario impact below."
-    : "Scenario impact below. Portfolio stays in the card above.";
+  impact.textContent = "Scenario impact below.";
   stage.appendChild(impact);
 
   const sitEl = document.createElement("div");
@@ -858,26 +864,67 @@ async function resetAll() {
   brief = null;
   selected = null;
   renderScenarios(scenarios);
-  $("stage").innerHTML = '<p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the brief Pine will use on the call.</p>';
+  $("stage").innerHTML = '<p class="stage-blurb">Select a scenario, then Run &amp; call to load the brief and sources Pine will use on the call.</p>';
   $("run").disabled = true;
   poll();
 }
 
 let portfolioState = null;
 let lastPrices = {};
+let lastPriceHash = "";
+let lastIncidentHash = "";
+let lastHoldingsHash = "";
+let portfolioMetaKey = "";
+let pollInFlight = false;
+let pollAbort = null;
+let pollFailStreak = 0;
+let pollTimer = null;
+let pollIntervalMs = 2000;
+const POLL_BASE_MS = 2000;
+const POLL_MAX_MS = 16000;
 
 function shortAddr(addr) {
   if (!addr || addr.length < 12) return addr || "";
   return addr.slice(0, 6) + "…" + addr.slice(-4);
 }
 
-function renderPortfolio(data, prices) {
-  portfolioState = data;
-  const connected = data.mode === "connected";
+function isLinkedMode(mode) {
+  return mode === "linked-stub" || mode === "connected";
+}
+
+function priceHash(prices) {
+  return Object.keys(prices || {})
+    .sort()
+    .map((sym) => {
+      const r = prices[sym] || {};
+      return sym + ":" + r.price + ":" + r.change_24h_pct;
+    })
+    .join("|");
+}
+
+function holdingsHash(data, prices) {
+  return (data.holdings || [])
+    .map((h) => {
+      const live = prices && prices[h.asset] && prices[h.asset].price;
+      const mark = live != null ? Number(live) : Number(h.mark_usd || 0);
+      return h.asset + ":" + h.amount + ":" + mark + ":" + (live != null ? "live" : "demo");
+    })
+    .join("|");
+}
+
+function setPollDegraded(on) {
+  document.body.classList.toggle("live-degraded", !!on);
+}
+
+function updatePortfolioMeta(data) {
+  const linked = isLinkedMode(data.mode);
+  const metaKey = [data.mode, data.address || "", data.label || "", data.note || ""].join("\0");
+  if (metaKey === portfolioMetaKey) return;
+  portfolioMetaKey = metaKey;
   const badge = $("pfBadge");
-  badge.textContent = connected ? "Read-only linked" : "Demo synthetic";
-  badge.classList.toggle("live", connected);
-  if (connected && data.address) {
+  badge.textContent = linked ? "Address saved (demo book)" : "Demo synthetic";
+  badge.classList.toggle("live", linked);
+  if (linked && data.address) {
     $("pfLabel").innerHTML = "";
     $("pfLabel").appendChild(document.createTextNode((data.label || "Linked wallet") + " · "));
     const code = document.createElement("code");
@@ -888,9 +935,14 @@ function renderPortfolio(data, prices) {
     $("pfLabel").textContent = data.label || "Lena · demo portfolio";
   }
   $("pfNote").textContent = data.note || "";
-  $("pfUseDemo").hidden = !connected;
-  $("pfConnectToggle").textContent = connected ? "Change address" : "Connect portfolio";
+  $("pfUseDemo").hidden = !linked;
+  $("pfConnectToggle").textContent = linked ? "Change address" : "Connect portfolio";
+}
 
+function renderHoldings(data, prices) {
+  const hh = holdingsHash(data, prices);
+  if (hh === lastHoldingsHash) return;
+  lastHoldingsHash = hh;
   const box = $("pfHoldings");
   box.innerHTML = "";
   let total = 0;
@@ -904,11 +956,24 @@ function renderPortfolio(data, prices) {
     row.innerHTML = '<div class="sym"></div><div class="name"></div><div class="amt"></div><div class="val"></div>';
     row.querySelector(".sym").textContent = h.asset;
     row.querySelector(".name").textContent = h.label || "";
-    row.querySelector(".amt").textContent = Number(h.amount).toLocaleString(undefined, { maximumFractionDigits: 6 }) + " · " + money(mark);
+    const amt = row.querySelector(".amt");
+    amt.textContent = Number(h.amount).toLocaleString(undefined, { maximumFractionDigits: 6 }) + " · " + money(mark);
+    if (live == null) {
+      const tag = document.createElement("span");
+      tag.className = "mark-tag";
+      tag.textContent = "demo mark";
+      amt.appendChild(tag);
+    }
     row.querySelector(".val").textContent = money(value);
     box.appendChild(row);
   });
   $("pfTotal").textContent = money(total);
+}
+
+function renderPortfolio(data, prices) {
+  portfolioState = data;
+  updatePortfolioMeta(data);
+  renderHoldings(data, prices);
 }
 
 async function loadPortfolio() {
@@ -959,10 +1024,12 @@ async function disconnectPortfolio() {
   }
 }
 
-function renderStatus(s) {
-  const prices = s.prices || {};
-  lastPrices = prices;
-  $("prices").innerHTML = "";
+function renderPrices(prices) {
+  const ph = priceHash(prices);
+  if (ph === lastPriceHash) return;
+  lastPriceHash = ph;
+  const box = $("prices");
+  box.innerHTML = "";
   for (const [sym, r] of Object.entries(prices)) {
     const chg = r && r.change_24h_pct;
     const div = document.createElement("div");
@@ -975,9 +1042,14 @@ function renderStatus(s) {
       c.textContent = (chg > 0 ? "+" : "") + Number(chg).toFixed(2) + "%";
       c.classList.add(chg >= 0 ? "up" : "down");
     }
-    $("prices").appendChild(div);
+    box.appendChild(div);
   }
-  const inc = s.incident;
+}
+
+function renderIncident(inc) {
+  const ih = inc ? [inc.event || "", inc.asset || "", inc.price].join("|") : "";
+  if (ih === lastIncidentHash) return;
+  lastIncidentHash = ih;
   const box = $("incident");
   if (inc) {
     box.className = "incident active";
@@ -986,16 +1058,64 @@ function renderStatus(s) {
     box.className = "incident";
     box.textContent = "No active monitor incident.";
   }
-  if (portfolioState) renderPortfolio(portfolioState, lastPrices);
+}
+
+function renderStatus(s) {
+  const prices = s.prices || {};
+  lastPrices = prices;
+  renderPrices(prices);
+  renderIncident(s.incident);
+  if (portfolioState) renderHoldings(portfolioState, lastPrices);
+}
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (document.visibilityState === "hidden") return;
+  pollTimer = setTimeout(async () => {
+    await poll();
+    schedulePoll();
+  }, pollIntervalMs);
 }
 
 async function poll() {
+  if (document.visibilityState === "hidden") return;
+  if (pollInFlight) return;
+  pollInFlight = true;
+  if (pollAbort) pollAbort.abort();
+  pollAbort = new AbortController();
   try {
-    const resp = await fetch("/status");
+    const resp = await fetch("/status", { signal: pollAbort.signal });
     const s = await resp.json();
-    if (resp.ok) renderStatus(s);
-  } catch (_) {}
+    if (resp.ok) {
+      pollFailStreak = 0;
+      pollIntervalMs = POLL_BASE_MS;
+      setPollDegraded(false);
+      renderStatus(s);
+    } else {
+      pollFailStreak += 1;
+      pollIntervalMs = Math.min(POLL_MAX_MS, POLL_BASE_MS * Math.pow(2, Math.min(pollFailStreak, 3)));
+      setPollDegraded(true);
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    pollFailStreak += 1;
+    pollIntervalMs = Math.min(POLL_MAX_MS, POLL_BASE_MS * Math.pow(2, Math.min(pollFailStreak, 3)));
+    setPollDegraded(true);
+  } finally {
+    pollInFlight = false;
+  }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    clearTimeout(pollTimer);
+    if (pollAbort) pollAbort.abort();
+  } else {
+    pollIntervalMs = POLL_BASE_MS;
+    poll();
+    schedulePoll();
+  }
+});
 
 async function boot() {
   try {
@@ -1009,7 +1129,7 @@ async function boot() {
   renderHistory();
   await loadPortfolio();
   poll();
-  setInterval(poll, 2000);
+  schedulePoll();
 }
 
 $("run").onclick = runSelected;
