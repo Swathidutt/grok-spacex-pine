@@ -21,7 +21,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from mcp_server import config
-from mcp_server.tools import domain, prices, rules, token_risk
+from mcp_server.tools import crash_context, domain, prices, rules, token_risk
 
 log = logging.getLogger("pine")
 
@@ -45,6 +45,7 @@ mcp = FastMCP(
 mcp.tool(annotations=READ_ONLY)(prices.get_price)
 mcp.tool(annotations=READ_ONLY)(token_risk.check_token_risk)
 mcp.tool(annotations=READ_ONLY)(domain.check_domain)
+mcp.tool(annotations=READ_ONLY)(crash_context.gather_crash_context)
 
 
 async def risk_verdict(facts: dict[str, Any]) -> dict[str, Any]:
