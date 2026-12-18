@@ -4,6 +4,9 @@ Run from the repo root:  python -m web.server   ->  http://127.0.0.1:8200
   GET  /              dashboard (web/index.html)
   GET  /demo-scam     fake airdrop page for the Scam Shield demo (web/demo-scam.html)
   GET  /scenarios     10 demo scenarios (catalog)
+  GET  /portfolio     synthetic (or linked) watched portfolio for the dashboard
+  POST /portfolio/connect   {"address": "0x…"} read-only link stub for a real wallet
+  POST /portfolio/disconnect  clear linked address; back to synthetic demo data
   POST /run           {"scenario": "<id>"} → optional monitor crash + demo brief
   POST /token         LiveKit join token for a fresh room (dispatches named agent)
   GET  /opening       opening report text for the active brief/incident
@@ -30,7 +33,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from app.opening import opening_speech
-from mcp_server.scenarios.catalog import CATALOG, get_scenario, list_scenarios
+from mcp_server.scenarios.catalog import BASE_PORTFOLIO, CATALOG, get_scenario, list_scenarios
 from monitor import incident as incident_state
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +51,50 @@ INDEX = Path(__file__).resolve().parent / "index.html"
 DEMO_SCAM = Path(__file__).resolve().parent / "demo-scam.html"
 STATE_DIR = ROOT / ".pine_state"
 BRIEF_PATH = STATE_DIR / "demo_brief.json"
+PORTFOLIO_LINK_PATH = STATE_DIR / "portfolio_link.json"
+
+# Demo USD marks for synthetic holdings when the monitor is down (Lena's pitch numbers).
+_DEMO_MARK_USD = {"ETH": 2400.0, "USDC": 1.0, "USDT": 1.0}
+
+
+def _eth_address_ok(addr: str) -> bool:
+    a = (addr or "").strip()
+    if not a.startswith("0x") or len(a) != 42:
+        return False
+    try:
+        int(a[2:], 16)
+    except ValueError:
+        return False
+    return True
+
+
+def _read_portfolio_link() -> dict | None:
+    if not PORTFOLIO_LINK_PATH.exists():
+        return None
+    try:
+        data = json.loads(PORTFOLIO_LINK_PATH.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    addr = (data.get("address") or "").strip()
+    return data if _eth_address_ok(addr) else None
+
+
+def _synthetic_holdings() -> list[dict]:
+    out = []
+    for row in BASE_PORTFOLIO:
+        asset = row["asset"]
+        amount = float(row["amount"])
+        mark = float(_DEMO_MARK_USD.get(asset, 0.0))
+        out.append(
+            {
+                "asset": asset,
+                "label": row.get("label") or asset,
+                "amount": amount,
+                "mark_usd": mark,
+                "value_usd": round(amount * mark, 2),
+            }
+        )
+    return out
 
 
 def _env(name: str) -> str:
@@ -124,6 +171,71 @@ async def token(_: Request) -> JSONResponse:
 
 async def scenarios(_: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "count": len(CATALOG), "scenarios": list_scenarios()})
+
+
+async def portfolio_get(_: Request) -> JSONResponse:
+    """Dashboard portfolio card: synthetic Lena holdings by default; optional read-only address link."""
+    link = _read_portfolio_link()
+    holdings = _synthetic_holdings()
+    total = round(sum(h["value_usd"] for h in holdings), 2)
+    if link:
+        return JSONResponse(
+            {
+                "ok": True,
+                "mode": "connected",
+                "source": "read-only-address",
+                "address": link["address"],
+                "label": link.get("label") or "Linked wallet",
+                "holdings": holdings,
+                "total_usd": total,
+                "note": (
+                    "Address linked for the demo UI. Live chain balances are not fetched yet — "
+                    "holdings stay on Lena’s synthetic book until on-chain read is wired."
+                ),
+                "connect_ready": True,
+            }
+        )
+    return JSONResponse(
+        {
+            "ok": True,
+            "mode": "synthetic",
+            "source": "demo",
+            "address": None,
+            "label": "Lena · demo portfolio",
+            "holdings": holdings,
+            "total_usd": total,
+            "note": "Synthetic pitch data. Connect a read-only address when you want a real wallet watch.",
+            "connect_ready": True,
+        }
+    )
+
+
+async def portfolio_connect(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": "body must be JSON"}, status_code=400)
+    address = (body.get("address") or "").strip()
+    if not _eth_address_ok(address):
+        return JSONResponse(
+            {"ok": False, "error": "address must be a 0x-prefixed 40-hex Ethereum address"},
+            status_code=400,
+        )
+    label = (body.get("label") or "Linked wallet").strip() or "Linked wallet"
+    STATE_DIR.mkdir(exist_ok=True)
+    payload = {
+        "address": address,
+        "label": label,
+        "linked_at": datetime.now(timezone.utc).isoformat(),
+        "read_only": True,
+    }
+    PORTFOLIO_LINK_PATH.write_text(json.dumps(payload, indent=2))
+    return JSONResponse({"ok": True, "mode": "connected", "address": address, "label": label, "read_only": True})
+
+
+async def portfolio_disconnect(_: Request) -> JSONResponse:
+    PORTFOLIO_LINK_PATH.unlink(missing_ok=True)
+    return JSONResponse({"ok": True, "mode": "synthetic"})
 
 
 async def _proxy(method: str, path: str, body: bytes = b"") -> JSONResponse:
@@ -225,6 +337,9 @@ app = Starlette(
         Route("/demo-scam", demo_scam, methods=["GET"]),
         Route("/token", token, methods=["POST"]),
         Route("/scenarios", scenarios, methods=["GET"]),
+        Route("/portfolio", portfolio_get, methods=["GET"]),
+        Route("/portfolio/connect", portfolio_connect, methods=["POST"]),
+        Route("/portfolio/disconnect", portfolio_disconnect, methods=["POST"]),
         Route("/run", run_scenario, methods=["POST"]),
         Route("/brief", brief, methods=["GET"]),
         Route("/opening", opening, methods=["GET"]),

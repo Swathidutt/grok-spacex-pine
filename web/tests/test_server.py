@@ -28,6 +28,7 @@ def test_index_served(client):
     assert "Pine" in r.text and "livekit-client" in r.text
     assert "Scenarios" in r.text and "transcript" in r.text.lower()
     assert "voice and video" in r.text.lower()
+    assert "Portfolio" in r.text and "Connect portfolio" in r.text
 
 
 def test_scenarios_catalog(client):
@@ -37,6 +38,33 @@ def test_scenarios_catalog(client):
     assert data["ok"] and data["count"] == 10
     ids = {s["id"] for s in data["scenarios"]}
     assert {"crash", "honeypot", "fake_domain", "eth_crash", "crash_context_skip"} <= ids
+
+
+def test_portfolio_synthetic_and_connect(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(server, "PORTFOLIO_LINK_PATH", tmp_path / "portfolio_link.json")
+
+    r = client.get("/portfolio")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] and data["mode"] == "synthetic"
+    assets = {h["asset"] for h in data["holdings"]}
+    assert {"ETH", "USDC", "USDT"} <= assets
+    assert data["total_usd"] > 0
+
+    bad = client.post("/portfolio/connect", json={"address": "not-an-address"})
+    assert bad.status_code == 400
+
+    addr = "0x1111111111111111111111111111111111111111"
+    ok = client.post("/portfolio/connect", json={"address": addr, "label": "Lena main"})
+    assert ok.status_code == 200 and ok.json()["mode"] == "connected"
+
+    linked = client.get("/portfolio").json()
+    assert linked["mode"] == "connected" and linked["address"] == addr
+
+    cleared = client.post("/portfolio/disconnect")
+    assert cleared.status_code == 200 and cleared.json()["mode"] == "synthetic"
+    assert client.get("/portfolio").json()["mode"] == "synthetic"
 
 
 def test_run_writes_brief_without_monitor(client, monkeypatch, tmp_path):
