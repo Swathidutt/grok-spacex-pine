@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse
 
 from mcp_server import config
 from mcp_server.tools import crash_context, domain, prices, rules, token_risk
+from mcp_server.tracing import traced_tool
 
 log = logging.getLogger("pine")
 
@@ -42,12 +43,13 @@ mcp = FastMCP(
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
 )
 
-mcp.tool(annotations=READ_ONLY)(prices.get_price)
-mcp.tool(annotations=READ_ONLY)(token_risk.check_token_risk)
-mcp.tool(annotations=READ_ONLY)(domain.check_domain)
-mcp.tool(annotations=READ_ONLY)(crash_context.gather_crash_context)
+mcp.tool(annotations=READ_ONLY)(traced_tool(prices.get_price))
+mcp.tool(annotations=READ_ONLY)(traced_tool(token_risk.check_token_risk))
+mcp.tool(annotations=READ_ONLY)(traced_tool(domain.check_domain))
+mcp.tool(annotations=READ_ONLY)(traced_tool(crash_context.gather_crash_context))
 
 
+@traced_tool
 async def risk_verdict(facts: dict[str, Any]) -> dict[str, Any]:
     """Turn check_token_risk or check_domain facts into a SAFE, CAUTION or DANGER verdict.
 

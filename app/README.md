@@ -61,6 +61,10 @@ curl -X POST localhost:8100/reset # clear before the next run
 
 If your playground version has no screen-share button, use any LiveKit frontend that can publish a screen-share track with the same project (the token must allow video publishing).
 
+## Langfuse (task 22)
+
+With `LANGFUSE_*` keys in `.env`, every `pine_tool` call is flushed as a Langfuse **tool** span (same helper as the MCP server). Open the Langfuse project during a call to watch the tool chain live.
+
 ## Tests
 
 ```bash

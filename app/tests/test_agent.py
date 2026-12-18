@@ -137,6 +137,7 @@ class FakeSession:
 def _watch(monkeypatch, states: list[dict[str, Any] | None], seen: str | None = None) -> FakeSession:
     """Run the watcher over a sequence of incident-file states, one per poll."""
     monkeypatch.setattr(agent, "INCIDENT_POLL_S", 0)
+    monkeypatch.setattr(agent, "_read_demo_brief", lambda: None)  # ignore leftover .pine_state
     feed = iter(states)
 
     def fake_get():
@@ -180,6 +181,7 @@ def test_failed_reply_keeps_watching(monkeypatch):
             self.prompts.append(instructions)
 
     monkeypatch.setattr(agent, "INCIDENT_POLL_S", 0)
+    monkeypatch.setattr(agent, "_read_demo_brief", lambda: None)
     feed = iter([INC1, INC2])
     monkeypatch.setattr(agent.incident_state, "get", lambda: next(feed))
     session = Flaky()
