@@ -31,6 +31,7 @@ from monitor import incident as incident_state  # noqa: E402
 log = logging.getLogger("pine.agent")
 
 TOOL_TIMEOUT_S = 25.0          # Percept-1 gives tools 55 s; stay well under it
+CRASH_CONTEXT_TIMEOUT_S = 50.0 # Olostep scrapes X + news in parallel
 MAX_RESULT_BYTES = 10_000      # Percept-1 truncates results at ~14 KB
 INCIDENT_POLL_S = 2.0
 VOICE = os.getenv("PINE_VOICE", "sophie")
@@ -52,6 +53,9 @@ Safety checks:
 - When the user shares their screen, read any token addresses (0x...) or website addresses
   you can see and check them with the tools. If you can't read one clearly, ask them to
   read it out or zoom in.
+- On a crash, depeg or big portfolio drop, call gather_crash_context after get_price. Quote
+  only what the scraped X/news snippets say. If sources are empty or failed, say you only
+  have the price move so far — do not invent a cause.
 
 Explaining a crash or big price move:
 - When explaining why an asset or portfolio dropped, call gather_crash_context with the asset
@@ -78,6 +82,13 @@ def _shrink(result: Any) -> Any:
         return result
     if isinstance(result, dict):
         slim = {k: v for k, v in result.items() if k not in ("raw_flags", "errors", "fetched_at", "registered_at")}
+        # Crash-context payloads are mostly long snippets — trim them first.
+        if isinstance(slim.get("sources"), list):
+            slim["sources"] = [
+                {**s, "snippet": (s.get("snippet") or "")[:600]}
+                for s in slim["sources"]
+                if isinstance(s, dict)
+            ]
         if len(json.dumps(slim, default=str)) <= MAX_RESULT_BYTES:
             return slim
         if isinstance(slim.get("sources"), list):  # gather_crash_context: clip snippets, keep the sources
@@ -91,16 +102,16 @@ def _shrink(result: Any) -> Any:
     return {"ok": False, "error": "result too large to read out", "truncated": json.dumps(result, default=str)[:2000]}
 
 
-def pine_tool(impl: Callable[..., Awaitable[dict[str, Any]]]):
+def pine_tool(impl: Callable[..., Awaitable[dict[str, Any]]], *, timeout_s: float = TOOL_TIMEOUT_S):
     """Expose one of Pine's async tools to the model with the same name, signature and
     docstring, plus a timeout and a size limit."""
 
     @functools.wraps(impl)
     async def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
-            result = await asyncio.wait_for(impl(*args, **kwargs), TOOL_TIMEOUT_S)
+            result = await asyncio.wait_for(impl(*args, **kwargs), timeout_s)
         except asyncio.TimeoutError:
-            return {"ok": False, "error": f"{impl.__name__} took longer than {TOOL_TIMEOUT_S:g}s"}
+            return {"ok": False, "error": f"{impl.__name__} took longer than {timeout_s:g}s"}
         except Exception as exc:  # noqa: BLE001 - a tool error must never end the call
             log.exception("tool %s failed", impl.__name__)
             return {"ok": False, "error": f"{impl.__name__} failed ({type(exc).__name__})"}
@@ -126,15 +137,20 @@ TOOLS = [
     pine_tool(domain.check_domain),
     pine_tool(crash_context.gather_crash_context),
     pine_tool(risk_verdict),
+    pine_tool(crash_context.gather_crash_context, timeout_s=CRASH_CONTEXT_TIMEOUT_S),
 ]
 
 
 def incident_prompt(incident: dict[str, Any]) -> str:
+    asset = incident.get("asset") or "the asset"
+    change = incident.get("change_24h_pct")
     return (
         "Speak first: the monitor just detected an incident the user hasn't heard about yet. "
         f"Incident data: {json.dumps(incident, default=str)}. "
-        f"Call get_price for {incident.get('asset')} to confirm the current price, then tell the user "
-        "calmly, in two or three short sentences, what happened and how big the move is. "
+        f"Call get_price for {asset} to confirm the current price, then call gather_crash_context "
+        f"with asset={asset!r} and change_24h_pct={change!r} so you can quote what X and news are saying. "
+        "Tell the user calmly, in two or three short sentences, what happened, how big the move is, "
+        "and one concrete thing the sources mention — only if gather_crash_context returned snippets. "
         "If the data says it's a demo simulation or a replay, say so. "
         "No buy, sell or hold advice. Offer to check anything they're worried about."
     )

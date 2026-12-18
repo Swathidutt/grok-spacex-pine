@@ -5,6 +5,7 @@ Returns raw source snippets (not advice). Grok turns them into a calm explanatio
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import datetime, timezone
@@ -17,8 +18,9 @@ from mcp_server import config
 
 # Match monitor.rules.CRASH_THRESHOLD_PCT magnitude by default (absolute %).
 DEFAULT_LOSS_THRESHOLD_PCT = 5.0
-MAX_SNIPPET_CHARS = 2500
+MAX_SNIPPET_CHARS = 1800  # keep voice-tool payloads small
 OLOSTEP_URL = "https://api.olostep.com/v1/scrapes"
+SCRAPE_TIMEOUT_S = 35.0
 
 
 class CrashContextError(Exception):
@@ -37,11 +39,11 @@ def _clip(text: str | None, limit: int = MAX_SNIPPET_CHARS) -> str:
 def _source_urls(asset: str, change_24h_pct: float | None) -> list[dict[str, str]]:
     """Public search/news URLs Olostep can scrape (no login required where possible)."""
     label = asset.strip().upper() or "crypto"
-    move = ""
-    if change_24h_pct is not None:
-        move = "depeg" if label in {"USDC", "USDT", "DAI", "USDE"} and change_24h_pct < 0 else "crash"
-    q_x = f"{label} {move or 'crypto'} OR {label} price"
-    q_news = f"{label} {move or 'price'} crypto"
+    move = "price"
+    if change_24h_pct is not None and change_24h_pct < 0:
+        move = "depeg" if label in {"USDC", "USDT", "DAI", "USDE"} else "crash"
+    q_x = f"{label} {move} OR {label} price"
+    q_news = f"{label} {move}"
     return [
         {
             "platform": "x",
@@ -50,13 +52,13 @@ def _source_urls(asset: str, change_24h_pct: float | None) -> list[dict[str, str
         },
         {
             "platform": "news",
-            "label": "Google News",
-            "url": f"https://news.google.com/search?q={quote_plus(q_news)}&hl=en-US&gl=US&ceid=US:en",
+            "label": "Google News RSS",
+            "url": f"https://news.google.com/rss/search?q={quote_plus(q_news)}&hl=en-US&gl=US&ceid=US:en",
         },
         {
             "platform": "news",
-            "label": "CoinDesk search",
-            "url": f"https://www.coindesk.com/search?s={quote_plus(label)}",
+            "label": "Cointelegraph search",
+            "url": f"https://cointelegraph.com/search?query={quote_plus(label)}",
         },
     ]
 
@@ -69,7 +71,7 @@ async def _olostep_scrape(url: str) -> dict[str, Any]:
     payload = {
         "url_to_scrape": url,
         "formats": ["markdown", "text"],
-        "wait_before_scraping": 2000,
+        "wait_before_scraping": 1500,
         "remove_images": True,
     }
     headers = {
@@ -77,7 +79,7 @@ async def _olostep_scrape(url: str) -> dict[str, Any]:
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
-    async with httpx.AsyncClient(timeout=max(config.HTTP_TIMEOUT_S, 45.0)) as client:
+    async with httpx.AsyncClient(timeout=SCRAPE_TIMEOUT_S) as client:
         resp = await client.post(OLOSTEP_URL, headers=headers, json=payload)
     if resp.status_code == 401:
         raise CrashContextError("Olostep unauthorized — check OLOSTEP_API_KEY")
@@ -86,16 +88,29 @@ async def _olostep_scrape(url: str) -> dict[str, Any]:
     if resp.status_code >= 400:
         raise CrashContextError(f"Olostep HTTP {resp.status_code}: {resp.text[:240]}")
 
-    data = resp.json()
+    data = resp.json() if resp.content else {}
     result = data.get("result") or {}
     markdown = result.get("markdown_content") or ""
     text = result.get("text_content") or ""
     body = _clip(markdown or text)
+    if not body:
+        raise CrashContextError("empty scrape (login wall, soft block, or no extractable text)")
     return {
         "scrape_id": data.get("id"),
         "snippet": body,
         "chars": len(body),
         "page_metadata": result.get("page_metadata"),
+    }
+
+
+async def _scrape_one(spec: dict[str, str]) -> dict[str, Any]:
+    scraped = await _olostep_scrape(spec["url"])
+    return {
+        "platform": spec["platform"],
+        "label": spec["label"],
+        "url": spec["url"],
+        "scrape_id": scraped.get("scrape_id"),
+        "snippet": scraped["snippet"],
     }
 
 
@@ -194,25 +209,16 @@ async def gather_crash_context(
         if cached:
             return {**cached, "source": "cache", "stale": False}
 
+    specs = _source_urls(asset, change_24h_pct)
+    results = await asyncio.gather(*(_scrape_one(s) for s in specs), return_exceptions=True)
     sources_out: list[dict[str, Any]] = []
     errors: list[str] = []
-    for spec in _source_urls(asset, change_24h_pct):
-        try:
-            scraped = await _olostep_scrape(spec["url"])
-            if not scraped.get("snippet"):
-                errors.append(f"{spec['label']}: empty scrape (login wall or soft block)")
-                continue
-            sources_out.append(
-                {
-                    "platform": spec["platform"],
-                    "label": spec["label"],
-                    "url": spec["url"],
-                    "scrape_id": scraped.get("scrape_id"),
-                    "snippet": scraped["snippet"],
-                }
-            )
-        except (CrashContextError, httpx.HTTPError) as exc:
-            errors.append(f"{spec['label']}: {exc}")
+    for spec, result in zip(specs, results):
+        if isinstance(result, Exception):
+            msg = str(result) or type(result).__name__
+            errors.append(f"{spec['label']}: {msg}")
+            continue
+        sources_out.append(result)
 
     if not sources_out:
         cached = _read_cache(cache_key)
