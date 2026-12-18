@@ -98,9 +98,87 @@
     max-width: 36rem;
     color: var(--muted);
     font-size: 1.05rem;
-    margin: 0 0 32px;
+    margin: 0 0 22px;
     animation: rise 0.55s ease 0.06s both;
   }
+
+  /* Persistent portfolio band above the three-column shell */
+  .portfolio {
+    margin: 0 0 var(--gap);
+    animation: rise 0.55s ease 0.1s both;
+  }
+  .portfolio-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 10px 16px; margin-bottom: 14px;
+  }
+  .portfolio-head h2 { margin: 0; }
+  .portfolio-meta {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  }
+  .badge {
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid var(--line); color: var(--pine-deep);
+    padding: 3px 8px; border-radius: 2px; background: var(--panel-strong);
+  }
+  .badge.live { border-color: var(--pine); color: var(--pine); }
+  .portfolio-label { font-size: 13px; color: var(--muted); }
+  .portfolio-label code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; color: var(--ink);
+  }
+  .pf-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 24px;
+    padding-top: 4px;
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 720px) {
+    .pf-grid { grid-template-columns: 1fr; gap: 0; }
+  }
+  .pf-row {
+    display: grid; gap: 4px;
+    padding: 14px 0;
+    border-bottom: 1px solid transparent;
+  }
+  @media (max-width: 720px) {
+    .pf-row { border-bottom-color: var(--line); }
+  }
+  .pf-row .sym { font-weight: 600; letter-spacing: -0.01em; }
+  .pf-row .name { font-size: 12.5px; color: var(--muted); }
+  .pf-row .amt {
+    font-variant-numeric: tabular-nums; font-size: 14px; margin-top: 6px;
+  }
+  .pf-row .val {
+    font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.05rem;
+  }
+  .pf-foot {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
+  }
+  .pf-total .k {
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+  .pf-total .v {
+    font-family: Fraunces, Georgia, serif;
+    font-size: 1.55rem; font-weight: 500; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .pf-note { font-size: 12.5px; color: var(--muted); max-width: 36rem; margin: 10px 0 0; }
+  .connect-panel {
+    display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+    gap: 10px;
+  }
+  .connect-panel.open { display: grid; }
+  .connect-panel label {
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+  .connect-panel input[type="text"] {
+    width: 100%; border: 1px solid var(--line); background: var(--panel-strong);
+    border-radius: 2px; padding: 10px 12px; font: inherit; color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+  }
+  .connect-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
   /* Symmetrical shell: equal rails + center stage */
   .shell {
@@ -108,8 +186,8 @@
     grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail);
     gap: var(--gap);
     align-items: stretch;
-    min-height: 640px;
-    animation: rise 0.6s ease 0.12s both;
+    min-height: 560px;
+    animation: rise 0.6s ease 0.14s both;
   }
   @media (max-width: 1040px) {
     .shell {
@@ -231,14 +309,6 @@
     letter-spacing: -0.02em;
   }
   .stage-blurb { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
-  .holdings { display: grid; gap: 0; margin-bottom: 16px; }
-  .holding {
-    display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: baseline;
-    padding: 12px 0; border-bottom: 1px solid var(--line);
-  }
-  .holding:first-child { border-top: 1px solid var(--line); }
-  .holding .a { font-weight: 600; }
-  .holding .m { color: var(--muted); font-size: 13px; }
   .sit {
     border-left: 3px solid var(--pine);
     padding: 10px 0 10px 14px; margin: 0 0 16px; color: var(--ink);
@@ -321,6 +391,10 @@
   footer.note strong { color: var(--pine-deep); font-weight: 600; }
   .demo-link { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
   .demo-link a { color: var(--pine-deep); font-weight: 600; text-decoration: none; border-bottom: 1px solid currentColor; margin-right: 6px; }
+  .impact-note {
+    font-size: 13px; color: var(--muted); margin: 0 0 14px;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
 </style>
 </head>
 <body>
@@ -332,6 +406,39 @@
   <p class="demo-link"><a href="/demo-scam" target="_blank" rel="noopener noreferrer">🛡️ Scam Shield demo</a> <span>opens a fake airdrop page; share that tab on the call and Pine checks it</span></p>
   <p class="lede">Pick a scenario. Pine opens the call and explains what moved in the portfolio — calmly, with sources, and without buy or sell advice.</p>
 
+  <section class="panel portfolio" aria-labelledby="portfolioTitle">
+    <div class="portfolio-head">
+      <h2 id="portfolioTitle">Portfolio</h2>
+      <div class="portfolio-meta">
+        <span class="badge" id="pfBadge">Demo synthetic</span>
+        <span class="portfolio-label" id="pfLabel">Lena · demo portfolio</span>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="pf-grid" id="pfHoldings"></div>
+      <div class="pf-foot">
+        <div class="pf-total">
+          <div class="k">Estimated value</div>
+          <div class="v" id="pfTotal">—</div>
+        </div>
+        <div class="connect-actions">
+          <button type="button" class="action secondary" id="pfConnectToggle">Connect portfolio</button>
+          <button type="button" class="action secondary" id="pfUseDemo" hidden>Use demo data</button>
+        </div>
+      </div>
+      <p class="pf-note" id="pfNote"></p>
+      <div class="connect-panel" id="pfConnectPanel">
+        <label for="pfAddress">Read-only Ethereum address</label>
+        <input id="pfAddress" type="text" spellcheck="false" autocomplete="off" placeholder="0x… public address only — never a seed phrase">
+        <div class="connect-actions">
+          <button type="button" class="action" id="pfConnectSubmit">Link address</button>
+          <button type="button" class="action secondary" id="pfConnectCancel">Cancel</button>
+        </div>
+        <p class="err" id="pfErr"></p>
+      </div>
+    </div>
+  </section>
+
   <div class="shell">
     <div class="col col-left">
       <aside class="panel">
@@ -342,10 +449,6 @@
             <input id="phone" type="tel" placeholder="+43 …" autocomplete="tel">
           </div>
           <div id="scenarios" class="scenarios"></div>
-          <div class="actions">
-            <button id="run" class="action" disabled>Run &amp; call</button>
-            <button id="reset" class="action secondary">Reset</button>
-          </div>
           <p class="err" id="sideErr"></p>
         </div>
       </aside>
@@ -359,6 +462,8 @@
             <p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the brief Pine will use on the call.</p>
           </div>
           <div class="actions">
+            <button id="run" class="action" disabled>Run &amp; call</button>
+            <button id="reset" class="action secondary">Reset</button>
             <button id="hangup" class="action danger" disabled>End call</button>
             <button id="share" class="action secondary" disabled>Share screen</button>
           </div>
@@ -562,18 +667,13 @@ function renderBrief(data) {
   blurb.textContent = data.blurb || meta?.blurb || "";
   stage.appendChild(blurb);
 
-  const holdings = document.createElement("div");
-  holdings.className = "holdings";
-  (data.portfolio || []).forEach((h) => {
-    const row = document.createElement("div");
-    row.className = "holding";
-    row.innerHTML = '<div><div class="a"></div><div class="m"></div></div><div class="a"></div>';
-    row.querySelector(".a").textContent = h.asset;
-    row.querySelector(".m").textContent = h.label || "";
-    row.children[1].textContent = h.amount;
-    holdings.appendChild(row);
-  });
-  stage.appendChild(holdings);
+  const impact = document.createElement("p");
+  impact.className = "impact-note";
+  const assets = (data.portfolio || []).map((h) => h.asset).filter(Boolean);
+  impact.textContent = assets.length
+    ? "Watched book (above): " + assets.join(", ") + " — scenario impact below."
+    : "Scenario impact below. Portfolio stays in the card above.";
+  stage.appendChild(impact);
 
   const sitEl = document.createElement("div");
   sitEl.className = "sit" + (danger ? " danger" : warn ? " warn" : "");
@@ -763,8 +863,105 @@ async function resetAll() {
   poll();
 }
 
+let portfolioState = null;
+let lastPrices = {};
+
+function shortAddr(addr) {
+  if (!addr || addr.length < 12) return addr || "";
+  return addr.slice(0, 6) + "…" + addr.slice(-4);
+}
+
+function renderPortfolio(data, prices) {
+  portfolioState = data;
+  const connected = data.mode === "connected";
+  const badge = $("pfBadge");
+  badge.textContent = connected ? "Read-only linked" : "Demo synthetic";
+  badge.classList.toggle("live", connected);
+  if (connected && data.address) {
+    $("pfLabel").innerHTML = "";
+    $("pfLabel").appendChild(document.createTextNode((data.label || "Linked wallet") + " · "));
+    const code = document.createElement("code");
+    code.textContent = shortAddr(data.address);
+    code.title = data.address;
+    $("pfLabel").appendChild(code);
+  } else {
+    $("pfLabel").textContent = data.label || "Lena · demo portfolio";
+  }
+  $("pfNote").textContent = data.note || "";
+  $("pfUseDemo").hidden = !connected;
+  $("pfConnectToggle").textContent = connected ? "Change address" : "Connect portfolio";
+
+  const box = $("pfHoldings");
+  box.innerHTML = "";
+  let total = 0;
+  (data.holdings || []).forEach((h) => {
+    const live = prices && prices[h.asset] && prices[h.asset].price;
+    const mark = live != null ? Number(live) : Number(h.mark_usd || 0);
+    const value = Number(h.amount || 0) * mark;
+    total += value;
+    const row = document.createElement("div");
+    row.className = "pf-row";
+    row.innerHTML = '<div class="sym"></div><div class="name"></div><div class="amt"></div><div class="val"></div>';
+    row.querySelector(".sym").textContent = h.asset;
+    row.querySelector(".name").textContent = h.label || "";
+    row.querySelector(".amt").textContent = Number(h.amount).toLocaleString(undefined, { maximumFractionDigits: 6 }) + " · " + money(mark);
+    row.querySelector(".val").textContent = money(value);
+    box.appendChild(row);
+  });
+  $("pfTotal").textContent = money(total);
+}
+
+async function loadPortfolio() {
+  try {
+    const resp = await fetch("/portfolio");
+    const data = await resp.json();
+    if (resp.ok && data.ok) renderPortfolio(data, lastPrices);
+  } catch (e) {
+    $("pfNote").textContent = "Could not load portfolio: " + (e.message || e);
+  }
+}
+
+function setConnectOpen(open) {
+  $("pfConnectPanel").classList.toggle("open", open);
+  $("pfErr").textContent = "";
+  if (open && portfolioState && portfolioState.address) {
+    $("pfAddress").value = portfolioState.address;
+  }
+}
+
+async function connectPortfolio() {
+  $("pfErr").textContent = "";
+  const address = $("pfAddress").value.trim();
+  try {
+    const resp = await fetch("/portfolio/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) throw new Error(data.error || "could not link address");
+    setConnectOpen(false);
+    await loadPortfolio();
+  } catch (e) {
+    $("pfErr").textContent = String(e.message || e);
+  }
+}
+
+async function disconnectPortfolio() {
+  $("pfErr").textContent = "";
+  try {
+    await fetch("/portfolio/disconnect", { method: "POST" });
+    setConnectOpen(false);
+    $("pfAddress").value = "";
+    await loadPortfolio();
+  } catch (e) {
+    $("pfErr").textContent = String(e.message || e);
+  }
+}
+
 function renderStatus(s) {
   const prices = s.prices || {};
+  lastPrices = prices;
   $("prices").innerHTML = "";
   for (const [sym, r] of Object.entries(prices)) {
     const chg = r && r.change_24h_pct;
@@ -789,6 +986,7 @@ function renderStatus(s) {
     box.className = "incident";
     box.textContent = "No active monitor incident.";
   }
+  if (portfolioState) renderPortfolio(portfolioState, lastPrices);
 }
 
 async function poll() {
@@ -809,6 +1007,7 @@ async function boot() {
     $("sideErr").textContent = "Could not load scenarios: " + (e.message || e);
   }
   renderHistory();
+  await loadPortfolio();
   poll();
   setInterval(poll, 2000);
 }
@@ -817,6 +1016,10 @@ $("run").onclick = runSelected;
 $("reset").onclick = resetAll;
 $("hangup").onclick = async () => { if (room) await room.disconnect(); ended(); };
 $("share").onclick = toggleShare;
+$("pfConnectToggle").onclick = () => setConnectOpen(!$("pfConnectPanel").classList.contains("open"));
+$("pfConnectCancel").onclick = () => setConnectOpen(false);
+$("pfConnectSubmit").onclick = connectPortfolio;
+$("pfUseDemo").onclick = disconnectPortfolio;
 boot();
 </script>
 </body>

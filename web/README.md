@@ -1,6 +1,6 @@
 # Pine demo dashboard
 
-Scenario-driven demo page: pick one of **10** synthetic situations, load Lena’s portfolio + X/news justification, then **Run & call** to join a LiveKit room with a live transcript. Pine opens the call with a report on the scenario. The page also keeps a call history and has a dark mode (both saved in the browser's localStorage).
+Scenario-driven demo page: persistent **Portfolio** card (Lena’s synthetic book, with optional read-only address link), pick one of **10** situations, load X/news justification, then **Run & call** to join a LiveKit room with a live transcript. Pine opens the call with a report on the scenario. The page also keeps a call history and has a dark mode (both saved in the browser's localStorage).
 
 `web/server.py` (Starlette, `127.0.0.1:8200`) serves the page, mints LiveKit tokens, exposes the scenario catalog, and proxies monitor crash/status. Secrets stay server-side.
 
@@ -22,6 +22,8 @@ python -m web.server             # open http://127.0.0.1:8200
 
 Footer note: full Mazed voice/video (including outbound phone) is possible; this page is the staged demo surface.
 
+**Backup video:** `scripts/demo-up.sh` (sets `PINE_VOICE=sophie` + `DEMO_MODE=replay`) then `scripts/record-pine-demo.sh` (male Daniel narration mixed at export).
+
 ## API
 
 | Method | Path | Purpose |
@@ -29,6 +31,9 @@ Footer note: full Mazed voice/video (including outbound phone) is possible; this
 | GET | `/scenarios` | Catalog of 10 scenarios |
 | POST | `/run` | `{"scenario":"crash","phone":"+43…"}` → brief + optional monitor crash |
 | GET | `/brief` | Current demo brief |
+| GET | `/portfolio` | Synthetic (or linked) watched portfolio for the dashboard card |
+| POST | `/portfolio/connect` | `{"address":"0x…"}` — store a read-only wallet link stub |
+| POST | `/portfolio/disconnect` | Clear linked address; back to synthetic demo data |
 | POST | `/token` | Fresh LiveKit join token; dispatches the agent named by `PINE_AGENT_NAME` (default `pine`) |
 | GET | `/opening` | Opening report text for the active brief or incident (`app/opening.py`) |
 | GET/POST | `/status` `/crash` `/reset` | Proxied to monitor |
