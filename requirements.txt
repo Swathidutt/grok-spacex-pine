@@ -4,3 +4,5 @@ python-dotenv>=1.0
 uvicorn>=0.30
 langfuse
 pytest>=8
+livekit-agents>=1.8,<2
+livekit-plugins-mazed @ https://percept.mazed.ai/downloads/livekit_plugins_mazed-0.1.0-py3-none-any.whl

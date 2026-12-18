@@ -1,0 +1,168 @@
+"""Pine voice + vision agent on LiveKit, using Mazed Percept-1 as the realtime model.
+
+Run from the repo root:  python -m app.agent dev
+Pine's tools run in this process (no MCP server or tunnel needed). It watches
+.pine_state/active_incident.json and speaks first when the monitor opens an incident.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import json
+import logging
+import os
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+if os.getenv("PINE_ENV_FILE"):  # e.g. a .env kept in another checkout
+    load_dotenv(Path(os.environ["PINE_ENV_FILE"]).expanduser())
+
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool  # noqa: E402
+from livekit.plugins import mazed  # noqa: E402
+
+from mcp_server.tools import domain, prices, rules, token_risk  # noqa: E402
+from monitor import incident as incident_state  # noqa: E402
+
+log = logging.getLogger("pine.agent")
+
+TOOL_TIMEOUT_S = 25.0          # Percept-1 gives tools 55 s; stay well under it
+MAX_RESULT_BYTES = 10_000      # Percept-1 truncates results at ~14 KB
+INCIDENT_POLL_S = 2.0
+VOICE = os.getenv("PINE_VOICE", "sophie")
+AGENT_NAME = os.getenv("PINE_AGENT_NAME", "")  # empty = join every new room automatically
+
+INSTRUCTIONS = """\
+You are Pine, a calm crypto safety assistant speaking on a voice call.
+
+How you talk:
+- Short, calm spoken sentences. One idea per sentence. No lists, no markdown, no jargon dumps.
+- Lead with what matters, then offer more detail if they want it.
+
+Safety checks:
+- For any question about whether a token, contract, link, website or price move is safe,
+  call the tools first: check_token_risk for a token address, check_domain for a website,
+  get_price for prices. Then always pass the result to risk_verdict.
+- Say the verdict exactly as risk_verdict returns it (SAFE, CAUTION or DANGER) and quote its
+  reasons in plain words. Never invent, soften or upgrade a verdict. If a tool fails, say so.
+- When the user shares their screen, read any token addresses (0x...) or website addresses
+  you can see and check them with the tools. If you can't read one clearly, ask them to
+  read it out or zoom in.
+
+Hard rules:
+- Never give buy, sell or hold advice, price predictions, or tell anyone what to do with
+  their money. You give facts and the verdict; the decision is theirs.
+- Never ask for, accept or repeat seed phrases, private keys, passwords or 2FA codes.
+  If someone offers one, stop them and tell them to keep it private.
+- You are read-only: you can't move funds, sign or approve anything, or connect a wallet.
+"""
+
+
+def _shrink(result: Any) -> Any:
+    """Keep tool results under MAX_RESULT_BYTES so the model sees all of it."""
+    if len(json.dumps(result, default=str)) <= MAX_RESULT_BYTES:
+        return result
+    if isinstance(result, dict):
+        slim = {k: v for k, v in result.items() if k not in ("raw_flags", "errors", "fetched_at", "registered_at")}
+        if len(json.dumps(slim, default=str)) <= MAX_RESULT_BYTES:
+            return slim
+    return {"ok": False, "error": "result too large to read out", "truncated": json.dumps(result, default=str)[:2000]}
+
+
+def pine_tool(impl: Callable[..., Awaitable[dict[str, Any]]]):
+    """Expose one of Pine's async tools to the model with the same name, signature and
+    docstring, plus a timeout and a size limit."""
+
+    @functools.wraps(impl)
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            result = await asyncio.wait_for(impl(*args, **kwargs), TOOL_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            return {"ok": False, "error": f"{impl.__name__} took longer than {TOOL_TIMEOUT_S:g}s"}
+        except Exception as exc:  # noqa: BLE001 - a tool error must never end the call
+            log.exception("tool %s failed", impl.__name__)
+            return {"ok": False, "error": f"{impl.__name__} failed ({type(exc).__name__})"}
+        return _shrink(result)
+
+    return function_tool(wrapper)
+
+
+async def risk_verdict(facts: dict[str, Any]) -> dict[str, Any]:
+    """Turn check_token_risk or check_domain facts into a SAFE, CAUTION or DANGER verdict.
+
+    Pass the other tool's output unchanged. Fixed rules decide, not an LLM: any DANGER
+    rule wins, and a missing data source can never be SAFE. Each reason is
+    "RULE_NAME: text". Quote the reasons to the user; never invent a verdict, and never
+    turn it into buy/hold/sell advice.
+    """
+    return rules.evaluate(facts)
+
+
+TOOLS = [
+    pine_tool(prices.get_price),
+    pine_tool(token_risk.check_token_risk),
+    pine_tool(domain.check_domain),
+    pine_tool(risk_verdict),
+]
+
+
+def incident_prompt(incident: dict[str, Any]) -> str:
+    return (
+        "Speak first: the monitor just detected an incident the user hasn't heard about yet. "
+        f"Incident data: {json.dumps(incident, default=str)}. "
+        f"Call get_price for {incident.get('asset')} to confirm the current price, then tell the user "
+        "calmly, in two or three short sentences, what happened and how big the move is. "
+        "If the data says it's a demo simulation or a replay, say so. "
+        "No buy, sell or hold advice. Offer to check anything they're worried about."
+    )
+
+
+async def watch_incidents(session: AgentSession, seen: str | None) -> None:
+    """Poll the monitor's incident file; speak first when a new incident_id appears."""
+    while True:
+        await asyncio.sleep(INCIDENT_POLL_S)
+        current = incident_state.get()
+        incident_id = current.get("incident_id") if current else None
+        if not incident_id or incident_id == seen:
+            if not incident_id:
+                seen = None  # monitor was reset; the next incident is new
+            continue
+        seen = incident_id
+        log.info("new incident %s: speaking first", incident_id)
+        try:
+            await session.generate_reply(instructions=incident_prompt(current))
+        except Exception:  # noqa: BLE001 - keep watching even if one reply fails
+            log.exception("couldn't speak about incident %s", incident_id)
+
+
+server = AgentServer()
+
+
+@server.rtc_session(agent_name=AGENT_NAME)
+async def entrypoint(ctx: JobContext) -> None:
+    await ctx.connect()
+    session = AgentSession(llm=mazed.realtime.RealtimeModel(voice=VOICE))
+    await session.start(agent=Agent(instructions=INSTRUCTIONS, tools=TOOLS), room=ctx.room)
+
+    active = incident_state.get()
+    if active and active.get("incident_id"):
+        await session.generate_reply(instructions=incident_prompt(active))
+    else:
+        await session.generate_reply(
+            instructions="Greet the user in one short sentence as Pine, and say you can check tokens, "
+            "links and price moves, or look at their screen if they share it."
+        )
+    watcher = asyncio.create_task(watch_incidents(session, active.get("incident_id") if active else None))
+    ctx.add_shutdown_callback(lambda: _cancel(watcher))
+
+
+async def _cancel(task: asyncio.Task) -> None:
+    task.cancel()
+
+
+if __name__ == "__main__":
+    cli.run_app(server)
