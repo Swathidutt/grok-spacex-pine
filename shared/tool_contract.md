@@ -1,0 +1,208 @@
+# Pine MCP tool contract
+
+Agreed shapes for Mazed/Grok ↔ FastMCP. Change only after the team agrees.
+
+**Conventions (all tools)**
+- Every response includes `ok: true | false`.
+- Success payloads include `source` when data comes from an API, cache, or demo override.
+- Failures: `{ "ok": false, "error": "<reason>", ...ids }`.
+- Facts only — never buy / hold / sell advice.
+- `risk_verdict` is deterministic rules only (no LLM).
+
+**Owners:** Dhanish = `get_price` (done). Swathi = the five tools below. Musthaq wires Mazed to the MCP URL. Rohith = monitor + tunnel + Langfuse.
+
+---
+
+## `get_price` — DONE (Dhanish)
+
+Current or historical market price via CoinGecko. Demo overrides use `source: "demo-simulation"`.
+
+### Input
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `asset` | string | required | Ticker (`ETH`, `USDC`), name (`bitcoin`), CoinGecko id (`usd-coin`), or `0x` contract (current price only) |
+| `vs_currency` | string | `"usd"` | Quote currency (`usd`, `eur`, …) |
+| `date` | string \| null | `null` | Historical day `YYYY-MM-DD` (00:00 UTC). Omit for latest. Not supported with contract addresses |
+| `chain` | string | `"ethereum"` | CoinGecko platform id; only used with a contract address |
+
+### Success output
+
+```json
+{
+  "ok": true,
+  "asset": "USDC",
+  "coingecko_id": "usd-coin",
+  "name": "USD Coin",
+  "vs_currency": "usd",
+  "price": 0.999479,
+  "change_24h_pct": -0.0112,
+  "market_cap": 69242477751,
+  "volume_24h": 1234567890.12,
+  "as_of": "2026-04-18T10:15:22+00:00",
+  "fetched_at": "2026-04-18T10:15:23.456789+00:00",
+  "source": "coingecko-live",
+  "stale": false
+}
+```
+
+| Field | Notes |
+|---|---|
+| `source` | `"coingecko-live"` \| `"cache"` \| `"demo-simulation"` |
+| `stale` | `true` when serving cache after a live failure (also may include `warning`) |
+| `warning` | Present only on stale cache fallback (why live failed) |
+| `note` | Present on demo overrides (e.g. depeg replay text) |
+| `fetched_at` | Set on fresh live fetches (written into cache) |
+| Contract lookups | `asset` = address; `coingecko_id` / `name` may be `null`; extra `chain` |
+
+### Error output
+
+```json
+{
+  "ok": false,
+  "asset": "NOPE",
+  "error": "No CoinGecko asset found for 'NOPE'"
+}
+```
+
+### Example — USDC live
+
+```json
+{
+  "ok": true,
+  "asset": "USDC",
+  "coingecko_id": "usd-coin",
+  "name": "USD Coin",
+  "vs_currency": "usd",
+  "price": 0.999479,
+  "change_24h_pct": -0.0112,
+  "market_cap": 69242477751,
+  "volume_24h": 8450123456.0,
+  "as_of": "2026-04-18T09:41:12+00:00",
+  "fetched_at": "2026-04-18T09:41:13.102441+00:00",
+  "source": "coingecko-live",
+  "stale": false
+}
+```
+
+---
+
+## PROPOSED — owner: Swathi, confirm before building
+
+Sketches only. Same `ok` / `source` / no-advice conventions. Confirm with Musthaq (Mazed) before locking.
+
+### `get_portfolio`
+
+**In:** `address` (public `0x…`), optional `chain` (default `"ethereum"`).
+
+**Out (sketch):**
+```json
+{
+  "ok": true,
+  "address": "0x…",
+  "chain": "ethereum",
+  "holdings": [
+    { "asset": "ETH", "amount": 1.5, "value_usd": 4500.0 },
+    { "asset": "USDC", "amount": 3200.0, "value_usd": 3198.3 }
+  ],
+  "total_value_usd": 7698.3,
+  "source": "etherscan+coingecko",
+  "as_of": "…"
+}
+```
+
+Read-only public address only. No keys.
+
+---
+
+### `check_token_risk`
+
+**In:** `address` (token contract), optional `chain` (default `"ethereum"`).
+
+**Out (sketch):** GoPlus + DexScreener + Etherscan facts:
+```json
+{
+  "ok": true,
+  "address": "0x…",
+  "chain": "ethereum",
+  "honeypot": true,
+  "owner_can_mint": true,
+  "buy_tax_pct": 0,
+  "sell_tax_pct": 99,
+  "liquidity_usd": 4200.0,
+  "contract_verified": false,
+  "sources": ["goplus", "dexscreener", "etherscan"],
+  "raw_flags": []
+}
+```
+
+Facts only — no verdict here (use `risk_verdict`).
+
+---
+
+### `check_domain`
+
+**In:** `url` or `domain` (string).
+
+**Out (sketch):**
+```json
+{
+  "ok": true,
+  "domain": "claim-frosty-airdrop.example",
+  "on_phishing_list": true,
+  "domain_age_days": 4,
+  "lookalike_of": "aave.com",
+  "source": "goplus+whois"
+}
+```
+
+---
+
+### `explain_event`
+
+**In:** `asset` (e.g. `USDC`), optional `price`, `change_24h_pct`, optional `address` (portfolio for exposure).
+
+**Out (sketch):**
+```json
+{
+  "ok": true,
+  "asset": "USDC",
+  "event_type": "depeg",
+  "move_pct": -12.0,
+  "price": 0.88,
+  "verified_facts": ["Circle reserves linked to failed bank (historical replay)", "Token contract not compromised"],
+  "rumours": [],
+  "user_exposure_usd": 3200.0,
+  "source": "tools+cache",
+  "note": "Replay of March 2023 USDC depeg"
+}
+```
+
+Gathers facts for the voice script; still no buy/sell language.
+
+---
+
+### `risk_verdict`
+
+**In:** structured flags from `check_token_risk` / `check_domain` / price (or a single `signals` object). Pure function in `rules.py` — no network, no LLM.
+
+**Out (locked shape):**
+```json
+{
+  "ok": true,
+  "verdict": "DANGER",
+  "reasons": [
+    "honeypot: cannot sell",
+    "owner can mint",
+    "domain registered 4 days ago"
+  ]
+}
+```
+
+| `verdict` | Example rule triggers (from plan) |
+|---|---|
+| `DANGER` | honeypot; owner can mint |
+| `CAUTION` | liquidity &lt; $10k; domain age &lt; 30 days |
+| `SAFE` | no danger/caution flags |
+
+Deterministic: same inputs → same `verdict` + `reasons`. Grok must quote `reasons`, never invent a verdict.

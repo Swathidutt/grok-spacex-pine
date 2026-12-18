@@ -1,0 +1,159 @@
+# Pine MCP server
+
+FastMCP tool server over **streamable HTTP**. Mazed/Grok call tools here; the monitor hits the demo crash hook.
+
+Tool shapes: [`../shared/tool_contract.md`](../shared/tool_contract.md).
+
+---
+
+## Setup
+
+- **Python 3.10+** required.
+- Install deps (pin is intentional):
+
+  ```bash
+  pip install -r requirements.txt
+  # or: uv pip install -r requirements.txt
+  ```
+
+  `requirements.txt` pins `mcp[cli]>=1.20,<2`. **Do not upgrade to mcp 2.x** — it renamed `FastMCP` → `MCPServer` and `from mcp.server.fastmcp import FastMCP` breaks.
+
+- Copy env template (never commit `.env`):
+
+  ```bash
+  cp .env.example .env
+  ```
+
+  Fill `PINE_TOKEN`, optional `COINGECKO_API_KEY`, `DEMO_MODE`, etc. See `.env.example`.
+
+---
+
+## Run
+
+```bash
+python -m mcp_server.server
+```
+
+| Endpoint | Notes |
+|---|---|
+| `http://127.0.0.1:8000/mcp` | MCP (streamable HTTP, **stateless**, JSON responses) |
+| `http://127.0.0.1:8000/health` | Open (no token). Lists tools + demo overrides |
+
+Host/port: `PINE_HOST` / `PINE_PORT` (defaults `127.0.0.1` / `8000`).
+
+---
+
+## Auth
+
+If `PINE_TOKEN` is set, every path except `/health` requires one of:
+
+1. `Authorization: Bearer <token>`
+2. `X-Pine-Token: <token>`
+3. `?token=<token>` on the URL (for Mazed if it cannot set headers)
+
+Never paste the token into git, PRs, or screenshots. Use `$PINE_TOKEN` from your local `.env`.
+
+---
+
+## Testing
+
+```bash
+# Server must already be running
+python -m mcp_server.smoke_test                  # defaults: ETH, USDC
+python -m mcp_server.smoke_test http://127.0.0.1:8000/mcp ETH USDC BTC
+python -m pytest mcp_server/tests -q
+```
+
+**MCP Inspector (UI)**
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+- Transport: **Streamable HTTP**
+- URL: `http://127.0.0.1:8000/mcp`
+- Authentication: Bearer → paste `$PINE_TOKEN`
+
+**MCP Inspector (CLI)**
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://127.0.0.1:8000/mcp \
+  --transport http \
+  --header "Authorization: Bearer $PINE_TOKEN" \
+  --method tools/call \
+  --tool-name get_price \
+  --tool-arg asset=ETH
+```
+
+---
+
+## Tunnel (Rohith → Mazed)
+
+DNS-rebinding Host check is **disabled on purpose** so cloudflared works; **token is the access control**.
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+Give Mazed:
+
+```text
+https://<random>.trycloudflare.com/mcp?token=$PINE_TOKEN
+```
+
+(or the same URL without query param if Mazed can send `Authorization: Bearer`).
+
+---
+
+## Demo crash hook (Rohith / monitor)
+
+Simulate a depeg so `get_price` returns `source: "demo-simulation"` until cleared.
+
+```bash
+# Set override
+curl -s -X POST "http://127.0.0.1:8000/demo/price-override" \
+  -H "Authorization: Bearer $PINE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"asset":"USDC","price":0.88,"change_24h_pct":-12,"note":"Replay of March 2023 USDC depeg"}'
+
+# List
+curl -s "http://127.0.0.1:8000/demo/price-override" \
+  -H "Authorization: Bearer $PINE_TOKEN"
+
+# Clear one asset
+curl -s -X DELETE "http://127.0.0.1:8000/demo/price-override" \
+  -H "Authorization: Bearer $PINE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"asset":"USDC"}'
+
+# Clear all (empty body)
+curl -s -X DELETE "http://127.0.0.1:8000/demo/price-override" \
+  -H "Authorization: Bearer $PINE_TOKEN"
+```
+
+---
+
+## `DEMO_MODE` and cache
+
+| Mode | Behaviour |
+|---|---|
+| `live` (default) | Hit CoinGecko; on failure / 429 fall back to cache (`source: "cache"`, `stale: true`) |
+| `replay` | Prefer cache first (offline-friendly demos) |
+
+Cache files: `mcp_server/cache/prices/`.
+
+CoinGecko **demo** key: historical prices only for the **past 365 days**.
+
+---
+
+## Adding a tool (Swathi)
+
+1. Write an `async` function with type hints + docstring in `mcp_server/tools/<file>.py`.
+2. Return a `dict` with `ok: true|false` (see tool contract).
+3. Register in `server.py`:
+
+   ```python
+   mcp.tool(annotations=READ_ONLY)(module.fn)
+   ```
+
+4. Keep tools read-only; never emit buy/hold/sell advice. Put SAFE/CAUTION/DANGER only in `risk_verdict` rules.
