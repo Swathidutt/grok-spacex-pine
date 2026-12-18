@@ -31,7 +31,7 @@ from monitor import incident as incident_state  # noqa: E402
 log = logging.getLogger("pine.agent")
 
 TOOL_TIMEOUT_S = 25.0          # Percept-1 gives tools 55 s; stay well under it
-CRASH_CONTEXT_TIMEOUT_S = 50.0 # Olostep scrapes X + news in parallel
+CRASH_CONTEXT_TIMEOUT_S = 20.0 # backstop; the tool itself returns partial results at SCRAPE_DEADLINE_S
 MAX_RESULT_BYTES = 10_000      # Percept-1 truncates results at ~14 KB
 INCIDENT_POLL_S = 2.0
 VOICE = os.getenv("PINE_VOICE", "sophie")
@@ -102,16 +102,17 @@ def _shrink(result: Any) -> Any:
     return {"ok": False, "error": "result too large to read out", "truncated": json.dumps(result, default=str)[:2000]}
 
 
-def pine_tool(impl: Callable[..., Awaitable[dict[str, Any]]], *, timeout_s: float = TOOL_TIMEOUT_S):
+def pine_tool(impl: Callable[..., Awaitable[dict[str, Any]]], *, timeout_s: float | None = None):
     """Expose one of Pine's async tools to the model with the same name, signature and
-    docstring, plus a timeout and a size limit."""
+    docstring, plus a timeout (timeout_s, or TOOL_TIMEOUT_S read at call time) and a size limit."""
 
     @functools.wraps(impl)
     async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        limit = timeout_s if timeout_s is not None else TOOL_TIMEOUT_S
         try:
-            result = await asyncio.wait_for(impl(*args, **kwargs), timeout_s)
+            result = await asyncio.wait_for(impl(*args, **kwargs), limit)
         except asyncio.TimeoutError:
-            return {"ok": False, "error": f"{impl.__name__} took longer than {timeout_s:g}s"}
+            return {"ok": False, "error": f"{impl.__name__} took longer than {limit:g}s"}
         except Exception as exc:  # noqa: BLE001 - a tool error must never end the call
             log.exception("tool %s failed", impl.__name__)
             return {"ok": False, "error": f"{impl.__name__} failed ({type(exc).__name__})"}
@@ -135,9 +136,8 @@ TOOLS = [
     pine_tool(prices.get_price),
     pine_tool(token_risk.check_token_risk),
     pine_tool(domain.check_domain),
-    pine_tool(crash_context.gather_crash_context),
-    pine_tool(risk_verdict),
     pine_tool(crash_context.gather_crash_context, timeout_s=CRASH_CONTEXT_TIMEOUT_S),
+    pine_tool(risk_verdict),
 ]
 
 
