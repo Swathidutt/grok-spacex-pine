@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pine — your steady guardian through crypto winter</title>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js"></script>
+<style>
+  :root {
+    --bg: #0b1210; --panel: #121c19; --line: #1f2d29; --text: #e6efe9; --muted: #8fa39b;
+    --pine: #2f9e6e; --pine-hi: #3fc488; --warn: #e0a43a; --danger: #e0565b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #14302a 0%, var(--bg) 60%);
+    color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 28px; }
+  h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.02em; }
+  .pitch { color: var(--muted); font-size: 19px; margin: 0 0 32px; max-width: 720px; }
+  .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h2 { margin: 0 0 14px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  button {
+    font: inherit; font-weight: 600; border-radius: 10px; padding: 11px 16px; cursor: pointer;
+    border: 1px solid var(--line); background: #18241f; color: var(--text); transition: background .15s, opacity .15s;
+  }
+  button:hover:not(:disabled) { background: #1f2f29; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: var(--pine); border-color: var(--pine); color: #04140d; }
+  button.primary:hover:not(:disabled) { background: var(--pine-hi); }
+  button.on { border-color: var(--pine-hi); color: var(--pine-hi); }
+  button.danger { color: var(--danger); }
+  .status { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a4a44; flex: none; }
+  .dot.connecting { background: var(--warn); animation: pulse 1s infinite; }
+  .dot.live { background: var(--pine-hi); box-shadow: 0 0 10px var(--pine-hi); }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #transcript { margin-top: 16px; height: 300px; overflow-y: auto; border-top: 1px solid var(--line); padding-top: 12px; }
+  #transcript:empty::before { content: "Transcript appears here during the call."; color: var(--muted); font-size: 14px; }
+  .line { margin: 0 0 10px; }
+  .line .who { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; }
+  .line.agent .who { color: var(--pine-hi); }
+  .line.user .who { color: var(--muted); }
+  .line.interim { opacity: .65; }
+  .prices { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .price { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .price .sym { font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: .06em; }
+  .price .val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chg.up { color: var(--pine-hi); } .chg.down { color: var(--danger); }
+  .incident { border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line); color: var(--muted); }
+  .incident.active { border-color: var(--danger); background: rgba(224, 86, 91, .08); color: var(--text); }
+  .incident b { color: var(--danger); }
+  .small { font-size: 13px; color: var(--muted); }
+  .err { color: var(--warn); font-size: 13px; margin-top: 8px; min-height: 1em; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌲 Pine — your steady guardian through crypto winter</h1>
+  <p class="pitch">A calm voice that checks tokens, links and price crashes for you, and never tells you to buy, sell or hold.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Call</h2>
+      <div class="buttons">
+        <button id="call" class="primary">📞 Call Pine</button>
+        <button id="share" disabled>🖥️ Share screen</button>
+        <button id="hangup" class="danger" disabled>⏹ Hang up</button>
+      </div>
+      <div class="status"><span id="dot" class="dot"></span><span id="callStatus">Not connected</span></div>
+      <div id="callErr" class="err"></div>
+      <div id="transcript"></div>
+      <div id="audio" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>Market watch</h2>
+      <div class="buttons">
+        <button id="crash">💥 Simulate crash</button>
+        <button id="reset">↺ Reset</button>
+      </div>
+      <div id="prices" class="prices"></div>
+      <div id="incident" class="incident">Watching. No active incident.</div>
+      <div id="monErr" class="err"></div>
+      <p class="small" id="updated"></p>
+    </section>
+  </div>
+
+  <footer>Read-only. Pine never asks for seed phrases, private keys or passwords, and can't move funds.</footer>
+</main>
+
+<script>
+const LK = window.LivekitClient;
+const $ = (id) => document.getElementById(id);
+let room = null;
+
+function setCall(state, text) {
+  $("dot").className = "dot " + (state === "connecting" ? "connecting" : state === "live" ? "live" : "");
+  $("callStatus").textContent = text;
+  const inCall = state === "connecting" || state === "live" || state === "joined";
+  $("call").disabled = inCall;
+  $("hangup").disabled = !inCall;
+  $("share").disabled = !(state === "live" || state === "joined");
+}
+
+function isAgent(p) {
+  return p && (p.kind === LK.ParticipantKind?.AGENT || /agent/i.test(p.identity || ""));
+}
+
+// --- Transcripts (lk.transcription text streams; optional) ---------------------
+const segments = new Map();
+function showSegment(id, who, text, final) {
+  let el = segments.get(id);
+  if (!el) {
+    el = document.createElement("p");
+    el.innerHTML = '<span class="who"></span><span class="txt"></span>';
+    segments.set(id, el);
+    $("transcript").appendChild(el);
+  }
+  el.className = "line " + who + (final ? "" : " interim");
+  el.querySelector(".who").textContent = who === "agent" ? "Pine" : "You";
+  el.querySelector(".txt").textContent = text;
+  $("transcript").scrollTop = $("transcript").scrollHeight;
+}
+
+function registerTranscripts(r) {
+  if (typeof r.registerTextStreamHandler !== "function") return;
+  try {
+    r.registerTextStreamHandler("lk.transcription", async (reader, participantInfo) => {
+      const attrs = reader.info?.attributes || {};
+      const id = attrs["lk.segment_id"] || reader.info?.id || String(Math.random());
+      const from = participantInfo?.identity;
+      const who = from && r.localParticipant && from === r.localParticipant.identity ? "user" : "agent";
+      let text = "";
+      try {
+        for await (const chunk of reader) {
+          text += chunk;
+          showSegment(id, who, text, false);
+        }
+      } catch (_) { /* stream closed early */ }
+      showSegment(id, who, text, true);
+    });
+  } catch (e) {
+    console.warn("transcripts unavailable", e);
+  }
+}
+
+// --- Call ---------------------------------------------------------------------
+async function call() {
+  $("callErr").textContent = "";
+  if (!LK) { $("callErr").textContent = "Couldn't load livekit-client from the CDN."; return; }
+  setCall("connecting", "Connecting…");
+  try {
+    const resp = await fetch("/token", { method: "POST" });
+    const data = await resp.json();
+    if (!resp.ok || !data.token) throw new Error(data.error || "couldn't get a token");
+
+    room = new LK.Room({ adaptiveStream: true, dynacast: true });
+    registerTranscripts(room);
+    room
+      .on(LK.RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === LK.Track.Kind.Audio) $("audio").appendChild(track.attach());
+      })
+      .on(LK.RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()))
+      .on(LK.RoomEvent.ParticipantConnected, (p) => { if (isAgent(p) || room.remoteParticipants.size) setCall("joined", "Pine joined"); })
+      .on(LK.RoomEvent.ParticipantDisconnected, () => { if (!room.remoteParticipants.size) setCall("live", "Pine left the call"); })
+      .on(LK.RoomEvent.LocalTrackUnpublished, (pub) => { if (pub.source === LK.Track.Source.ScreenShare) shareOff(); })
+      .on(LK.RoomEvent.Disconnected, () => ended());
+
+    await room.connect(data.url, data.token);
+    await room.startAudio();
+    await room.localParticipant.setMicrophoneEnabled(true);
+    if (room.remoteParticipants.size) setCall("joined", "Pine joined");
+    else setCall("live", "Connected. Waiting for Pine to join…");
+  } catch (e) {
+    console.error(e);
+    $("callErr").textContent = "Call failed: " + (e.message || e);
+    if (room) await room.disconnect();
+    ended();
+  }
+}
+
+function ended() {
+  room = null;
+  $("audio").innerHTML = "";
+  shareOff();
+  setCall("ended", "Call ended");
+}
+
+function shareOff() {
+  $("share").classList.remove("on");
+  $("share").textContent = "🖥️ Share screen";
+}
+
+async function toggleShare() {
+  if (!room) return;
+  const on = !room.localParticipant.isScreenShareEnabled;
+  try {
+    await room.localParticipant.setScreenShareEnabled(on);
+    $("share").classList.toggle("on", on);
+    $("share").textContent = on ? "🖥️ Stop sharing" : "🖥️ Share screen";
+  } catch (e) {
+    $("callErr").textContent = "Screen share failed: " + (e.message || e);
+  }
+}
+
+$("call").onclick = call;
+$("hangup").onclick = async () => { if (room) await room.disconnect(); ended(); };
+$("share").onclick = toggleShare;
+
+// --- Monitor ------------------------------------------------------------------
+const fmt = (n) => n == null ? "—" : "$" + Number(n).toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 4 : 2 });
+
+function renderStatus(s) {
+  const prices = s.prices || {};
+  $("prices").innerHTML = "";
+  for (const [sym, r] of Object.entries(prices)) {
+    const chg = r && r.change_24h_pct;
+    const div = document.createElement("div");
+    div.className = "price";
+    div.innerHTML = '<div class="sym"></div><div class="val"></div><div class="chg small"></div>';
+    div.querySelector(".sym").textContent = sym;
+    div.querySelector(".val").textContent = fmt(r && r.price);
+    const c = div.querySelector(".chg");
+    if (chg != null) { c.textContent = (chg > 0 ? "+" : "") + Number(chg).toFixed(2) + "% 24h"; c.classList.add(chg >= 0 ? "up" : "down"); }
+    $("prices").appendChild(div);
+  }
+  if (!Object.keys(prices).length) $("prices").innerHTML = '<p class="small">Waiting for the first price check…</p>';
+
+  const inc = s.incident;
+  const box = $("incident");
+  if (inc) {
+    box.className = "incident active";
+    box.innerHTML = "<b></b> <span></span><div class='small'></div>";
+    box.querySelector("b").textContent = `${inc.event || "INCIDENT"} · ${inc.asset || ""}`;
+    const chg = inc.change_24h_pct != null ? ` (${Number(inc.change_24h_pct).toFixed(1)}% 24h)` : "";
+    box.querySelector("span").textContent = `at ${fmt(inc.price)}${chg}`;
+    box.querySelector(".small").textContent = inc.note || "";
+  } else {
+    box.className = "incident";
+    box.textContent = "Watching. No active incident.";
+  }
+  $("monErr").textContent = s.error ? "Monitor: " + s.error : "";
+}
+
+async function poll() {
+  try {
+    const resp = await fetch("/status");
+    const s = await resp.json();
+    if (!resp.ok) throw new Error(s.error || "HTTP " + resp.status);
+    renderStatus(s);
+    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    $("monErr").textContent = "Monitor offline: " + (e.message || e);
+  }
+}
+
+async function post(path, btn) {
+  btn.disabled = true;
+  try {
+    const resp = await fetch(path, { method: "POST" });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.ok === false) $("monErr").textContent = data.error || "HTTP " + resp.status;
+  } catch (e) {
+    $("monErr").textContent = String(e.message || e);
+  } finally {
+    btn.disabled = false;
+    poll();
+  }
+}
+
+$("crash").onclick = () => post("/crash", $("crash"));
+$("reset").onclick = () => post("/reset", $("reset"));
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>
