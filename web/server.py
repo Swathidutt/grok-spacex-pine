@@ -5,7 +5,8 @@ Run from the repo root:  python -m web.server   ->  http://127.0.0.1:8200
   GET  /demo-scam     fake airdrop page for the Scam Shield demo (web/demo-scam.html)
   GET  /scenarios     10 demo scenarios (catalog)
   POST /run           {"scenario": "<id>"} → optional monitor crash + demo brief
-  POST /token         LiveKit join token for a fresh room
+  POST /token         LiveKit join token for a fresh room (dispatches named agent)
+  GET  /opening       opening report text for the active brief/incident
   POST /crash, /reset, GET /status   proxied to the monitor on :8100
 """
 
@@ -22,12 +23,15 @@ import httpx
 import uvicorn
 from dotenv import load_dotenv
 from livekit import api
+from livekit.api import RoomAgentDispatch, RoomConfiguration
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from app.opening import opening_speech
 from mcp_server.scenarios.catalog import CATALOG, get_scenario, list_scenarios
+from monitor import incident as incident_state
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
@@ -37,6 +41,7 @@ if os.getenv("PINE_ENV_FILE"):
 HOST = "127.0.0.1"
 PORT = int(os.getenv("PINE_WEB_PORT", "8200").split("#", 1)[0].strip())
 MONITOR_URL = os.getenv("PINE_MONITOR_URL", "http://127.0.0.1:8100").rstrip("/")
+AGENT = os.getenv("PINE_AGENT_NAME", "pine").split("#", 1)[0].strip() or "pine"
 ROOM_PREFIX = "pine-"
 TOKEN_TTL = timedelta(minutes=30)
 INDEX = Path(__file__).resolve().parent / "index.html"
@@ -68,6 +73,7 @@ def mint_token(identity: str | None = None, room: str | None = None) -> dict[str
         .with_grants(
             api.VideoGrants(room_join=True, room=room, can_publish=True, can_subscribe=True, can_publish_data=True)
         )
+        .with_room_config(RoomConfiguration(agents=[RoomAgentDispatch(agent_name=AGENT)]))
         .to_jwt()
     )
     return {"url": url, "token": jwt, "room": room, "identity": identity}
@@ -171,6 +177,8 @@ async def run_scenario(request: Request) -> JSONResponse:
     monitor_result = None
     hook = scenario.get("monitor_scenario")
     if hook:
+        # Clear any prior incident so /crash opens a fresh one the agent will announce.
+        await _proxy("POST", "/reset")
         payload = json.dumps({"scenario": hook}).encode()
         proxied = await _proxy("POST", "/crash", payload)
         monitor_result = json.loads(proxied.body.decode())
@@ -200,6 +208,17 @@ async def brief(_: Request) -> JSONResponse:
         return JSONResponse({"ok": False, "error": "corrupt demo brief"}, status_code=500)
 
 
+async def opening(_: Request) -> JSONResponse:
+    brief_data = None
+    if BRIEF_PATH.exists():
+        try:
+            brief_data = json.loads(BRIEF_PATH.read_text())
+        except json.JSONDecodeError:
+            brief_data = None
+    text = opening_speech(brief_data, incident_state.get())
+    return JSONResponse({"ok": True, "text": text})
+
+
 app = Starlette(
     routes=[
         Route("/", index, methods=["GET"]),
@@ -208,6 +227,7 @@ app = Starlette(
         Route("/scenarios", scenarios, methods=["GET"]),
         Route("/run", run_scenario, methods=["POST"]),
         Route("/brief", brief, methods=["GET"]),
+        Route("/opening", opening, methods=["GET"]),
         Route("/crash", crash, methods=["POST"]),
         Route("/reset", reset, methods=["POST"]),
         Route("/status", status, methods=["GET"]),

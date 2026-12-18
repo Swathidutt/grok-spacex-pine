@@ -130,7 +130,7 @@ class FakeSession:
     def __init__(self) -> None:
         self.prompts: list[str] = []
 
-    async def generate_reply(self, instructions: str) -> None:
+    async def generate_reply(self, instructions: str = "", **_: object) -> None:
         self.prompts.append(instructions)
 
 
@@ -160,8 +160,9 @@ INC2 = {**INC1, "incident_id": "incident-eth-crash-120500", "event": "CRASH", "a
 def test_speaks_once_per_new_incident(monkeypatch):
     s = _watch(monkeypatch, [None, INC1, INC1, INC1, INC2, INC2])
     assert len(s.prompts) == 2
-    assert "USDC" in s.prompts[0] and "get_price" in s.prompts[0] and "No buy, sell or hold advice" in s.prompts[0]
-    assert "incident-eth-crash-120500" in s.prompts[1]
+    assert "USDC" in s.prompts[0] and "Say EXACTLY this report" in s.prompts[0]
+    assert "Pine here" in s.prompts[0]
+    assert "ETH" in s.prompts[1] or "incident-eth-crash-120500" in s.prompts[1]
 
 
 def test_does_not_repeat_incident_already_announced_at_start(monkeypatch):
@@ -174,7 +175,7 @@ def test_same_incident_after_reset_is_announced_again(monkeypatch):
 
 def test_failed_reply_keeps_watching(monkeypatch):
     class Flaky(FakeSession):
-        async def generate_reply(self, instructions: str) -> None:
+        async def generate_reply(self, instructions: str = "", **_: object) -> None:
             if not self.prompts:
                 self.prompts.append("failed")
                 raise RuntimeError("generate_reply timed out")
@@ -188,6 +189,35 @@ def test_failed_reply_keeps_watching(monkeypatch):
     with pytest.raises((StopIteration, RuntimeError)):
         run(agent.watch_incidents(session, None))
     assert len(session.prompts) == 2
+
+
+def test_opening_prefers_demo_brief_over_incident():
+    brief = {
+        "scenario_id": "crash",
+        "kind": "market",
+        "title": "USDC depeg",
+        "situation": {"asset": "USDC", "event": "DEPEG", "price": 0.88, "change_24h_pct": -12},
+        "portfolio": [{"asset": "USDC", "amount": 3200}],
+        "sources": [{"handle": "@alerts", "snippet": "USDC at 0.88 on CEXes."}],
+        "ask_pine": "Explain the depeg.",
+    }
+    text = agent.opening_instructions(brief, INC1)
+    assert "Say EXACTLY this report" in text
+    assert "USDC" in text and "depeg" in text.lower()
+    speech = agent.opening_speech(brief, INC1)
+    assert "Pine here" in speech and "3200" in speech
+
+
+def test_opening_uses_incident_when_no_brief():
+    text = agent.opening_instructions(None, INC1)
+    assert "Say EXACTLY this report" in text
+    assert "USDC" in text
+    assert "Pine here" in agent.opening_speech(None, INC1)
+
+
+def test_opening_greets_when_idle():
+    text = agent.opening_instructions(None, None)
+    assert "Hi, I'm Pine" in text
 
 
 def test_instructions_cover_hard_rules():
