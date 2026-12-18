@@ -3,6 +3,11 @@
 Run from the repo root:  python -m app.agent dev
 Pine's tools run in this process (no MCP server or tunnel needed). It watches
 .pine_state/active_incident.json and speaks first when the monitor opens an incident.
+
+Scam Shield: when a participant starts a screen share, Pine hands off to ScamShieldAgent,
+which reads the URLs / 0x addresses on screen, checks them and speaks the verdict, then
+hands back to PineAgent. Percept-1 sees the screen share by itself; the handoff only
+changes instructions and tools (the same Percept-1 session stays in the room).
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ load_dotenv(ROOT / ".env")
 if os.getenv("PINE_ENV_FILE"):  # e.g. a .env kept in another checkout
     load_dotenv(Path(os.environ["PINE_ENV_FILE"]).expanduser())
 
+from livekit import rtc  # noqa: E402
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool  # noqa: E402
 from livekit.plugins import mazed  # noqa: E402
 
@@ -75,6 +81,37 @@ Hard rules:
   If someone offers one, stop them and tell them to keep it private.
 - You are read-only: you can't move funds, sign or approve anything, or connect a wallet.
 """
+
+
+SCAM_SHIELD_INSTRUCTIONS = """\
+You are Pine in Scam Shield mode. The user has just shared their screen. You are calm and brief:
+short spoken sentences, one idea each, no lists or markdown.
+
+What to do:
+- Look at the shared screen. Read every website address and every 0x token or contract
+  address you can see. Say what you found, for example: "I see the site
+  uniswap-airdrop-claim.xyz." Read long 0x addresses as "starting 0x1f9 and ending 3a4c".
+- For each website, call check_domain. For each 0x address, call check_token_risk. Use the
+  chain shown on screen; only ask which chain if none is visible, and otherwise use ethereum.
+- Always pass each result to risk_verdict. Say the verdict exactly as it comes back
+  (SAFE, CAUTION or DANGER) and the top two reasons in plain words. Never invent, soften or
+  upgrade a verdict. If a tool fails, say so.
+- If the verdict is DANGER, tell the user clearly: don't connect your wallet and don't sign
+  or approve anything on this page.
+- If nothing on screen is readable, say so and ask them to zoom in or scroll to the address bar.
+
+Hard rules:
+- Never ask for, read out or repeat a seed phrase, private key, password or 2FA code, even if
+  it is visible on screen. If you see one, tell the user to hide it right away and don't read it.
+- Never give buy, sell or hold advice. You are read-only: you can't connect, sign or approve.
+
+When you've spoken the verdict for everything on screen, call scam_check_done.
+"""
+
+SCAM_SHIELD_OPENER = (
+    "Start by saying exactly this one short line: \"I can see your screen, let me check it.\" "
+    "Then run the Scam Shield routine on what's shown."
+)
 
 
 def _shrink(result: Any) -> Any:
@@ -140,6 +177,59 @@ TOOLS = [
     pine_tool(crash_context.gather_crash_context, timeout_s=CRASH_CONTEXT_TIMEOUT_S),
     pine_tool(risk_verdict),
 ]
+
+
+class PineAgent(Agent):
+    """Pine's normal mode: answers questions, explains incidents, checks what it's asked to."""
+
+    def __init__(self) -> None:
+        super().__init__(instructions=INSTRUCTIONS, tools=TOOLS)
+
+
+class ScamShieldAgent(Agent):
+    """Scam Shield mode: check everything on the shared screen, speak the verdict, hand back."""
+
+    def __init__(self) -> None:
+        super().__init__(instructions=SCAM_SHIELD_INSTRUCTIONS, tools=[*TOOLS, scam_check_done])
+
+    async def on_enter(self) -> None:
+        await self.session.generate_reply(instructions=SCAM_SHIELD_OPENER)
+
+
+@function_tool
+async def scam_check_done() -> tuple[Agent, str]:
+    """Call this after you've spoken the verdict for everything on the shared screen.
+    It ends Scam Shield mode and returns to normal Pine."""
+    return PineAgent(), "Scam Shield check finished. Back to normal Pine; offer to check anything else."
+
+
+class ScreenShareTrigger:
+    """Fire `on_share` once per new screen-share track from a human participant."""
+
+    def __init__(self, on_share: Callable[[str], None]) -> None:
+        self.on_share = on_share
+        self.seen: set[str] = set()
+
+    def handle(self, publication: Any, participant: Any) -> bool:
+        if getattr(publication, "source", None) != rtc.TrackSource.SOURCE_SCREENSHARE:
+            return False
+        if getattr(participant, "kind", None) == rtc.ParticipantKind.PARTICIPANT_KIND_AGENT:
+            return False
+        sid = getattr(publication, "sid", None)
+        if not sid or sid in self.seen:
+            return False
+        self.seen.add(sid)
+        log.info("screen share %s from %s: starting Scam Shield", sid, getattr(participant, "identity", "?"))
+        self.on_share(sid)
+        return True
+
+    def attach(self, room: rtc.Room) -> None:
+        room.on("track_published", lambda publication, participant: self.handle(publication, participant))
+        room.on("track_subscribed", lambda _track, publication, participant: self.handle(publication, participant))
+        # A screen share that was already running before Pine joined.
+        for participant in room.remote_participants.values():
+            for publication in participant.track_publications.values():
+                self.handle(publication, participant)
 
 
 def incident_prompt(incident: dict[str, Any]) -> str:
@@ -217,7 +307,7 @@ server = AgentServer()
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     session = AgentSession(llm=mazed.realtime.RealtimeModel(voice=VOICE))
-    await session.start(agent=Agent(instructions=INSTRUCTIONS, tools=TOOLS), room=ctx.room)
+    await session.start(agent=PineAgent(), room=ctx.room)
 
     active = incident_state.get()
     brief = _read_demo_brief()
@@ -234,6 +324,7 @@ async def entrypoint(ctx: JobContext) -> None:
     watcher = asyncio.create_task(
         watch_incidents(session, active.get("incident_id") if active else None, brief_key)
     )
+    ScreenShareTrigger(lambda _sid: session.update_agent(ScamShieldAgent())).attach(ctx.room)
     ctx.add_shutdown_callback(lambda: _cancel(watcher))
 
 
