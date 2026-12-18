@@ -71,6 +71,19 @@ def test_token_returns_url_and_valid_join_token(client):
     assert v.room == data["room"] and v.room.startswith("pine-") and v.room_join
     assert v.can_publish and v.can_subscribe and v.can_publish_data
     assert not v.room_admin and not v.room_create
+    assert claims.room_config is not None
+    assert len(claims.room_config.agents) == 1
+    assert claims.room_config.agents[0].agent_name == "pine"
+
+
+def test_opening_returns_text(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "BRIEF_PATH", tmp_path / "demo_brief.json")
+    monkeypatch.setattr(server, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(server.incident_state, "get", lambda: None)
+    r = client.get("/opening")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] and "Pine" in data["text"]
 
 
 def test_token_ttl_is_30_minutes(client):
