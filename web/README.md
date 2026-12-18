@@ -1,29 +1,38 @@
-# Pine web call page
+# Pine demo dashboard
 
-One page with a **📞 Call Pine** button: each call joins a fresh LiveKit room (`pine-<id>`) with your mic, so Pine is always dispatched to a new room, plays Pine's voice, can share your screen, and shows live prices and the active incident from the monitor.
+Scenario-driven demo page: pick one of **10** synthetic situations, load Lena’s portfolio + X/news justification, then **Run & call** to join a LiveKit room with a live transcript.
 
-`web/server.py` (Starlette, `127.0.0.1:8200`) mints the join token with `livekit-api`. `LIVEKIT_API_SECRET` and `PINE_TOKEN` stay on the server, and the browser only gets a 30-minute join token. `/crash`, `/reset` and `/status` are proxied to the monitor on `:8100`, so there are no CORS issues.
+`web/server.py` (Starlette, `127.0.0.1:8200`) serves the page, mints LiveKit tokens, exposes the scenario catalog, and proxies monitor crash/status. Secrets stay server-side.
 
 ## Run
 
-Uses the same repo-root `.env` as the agent (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`). From the repo root:
-
 ```bash
 pip install -r requirements.txt
-python -m mcp_server.server      # terminal 1, port 8000
-python -m monitor.app            # terminal 2, port 8100
-python -m app.agent dev          # terminal 3 (Pine joins new rooms automatically)
-python -m web.server             # terminal 4, then open http://127.0.0.1:8200
+python -m mcp_server.server      # :8000
+python -m monitor.app            # :8100
+python -m app.agent dev          # Pine joins new rooms
+python -m web.server             # open http://127.0.0.1:8200
 ```
 
-Click **Call Pine** and allow the microphone. **💥 Simulate crash** makes Pine speak first within about 2 s. Click **↺ Reset** before the next run.
+1. Enter an optional notify number (stored in the browser only for the demo label).
+2. Select a scenario → portfolio + sources appear.
+3. **Run & call** fires the monitor hook when needed, writes `.pine_state/demo_brief.json`, and starts the call.
+4. Watch the live transcript on the right.
 
-Optional env: `PINE_WEB_PORT` (default 8200), `PINE_MONITOR_URL` (default `http://127.0.0.1:8100`).
+Footer note: full Mazed voice/video (including outbound phone) is possible; this page is the staged demo surface.
 
-Live transcripts show up when the agent publishes `lk.transcription` text streams. If it doesn't, the call still works without them.
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/scenarios` | Catalog of 10 scenarios |
+| POST | `/run` | `{"scenario":"crash","phone":"+43…"}` → brief + optional monitor crash |
+| GET | `/brief` | Current demo brief |
+| POST | `/token` | Fresh LiveKit join token |
+| GET/POST | `/status` `/crash` `/reset` | Proxied to monitor |
 
 ## Tests
 
 ```bash
-python -m pytest web/tests -q     # offline: token grants/TTL, secret never returned, monitor proxy
+python -m pytest web/tests -q
 ```

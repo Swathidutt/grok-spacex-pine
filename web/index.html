@@ -3,115 +3,325 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pine — your steady guardian through crypto winter</title>
+<title>Pine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js"></script>
 <style>
   :root {
-    --bg: #0b1210; --panel: #121c19; --line: #1f2d29; --text: #e6efe9; --muted: #8fa39b;
-    --pine: #2f9e6e; --pine-hi: #3fc488; --warn: #e0a43a; --danger: #e0565b;
+    --paper: #e4ebe5;
+    --ink: #152019;
+    --muted: #5a6b61;
+    --line: #b7c4bb;
+    --pine: #1f5c45;
+    --pine-deep: #143d2e;
+    --warn: #8a5a12;
+    --danger: #8f2f2f;
+    --panel: rgba(255, 255, 255, 0.42);
+    --panel-strong: rgba(255, 255, 255, 0.62);
   }
   * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
   body {
-    margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #14302a 0%, var(--bg) 60%);
-    color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh;
+    color: var(--ink);
+    font: 15px/1.5 "IBM Plex Sans", system-ui, sans-serif;
+    background:
+      radial-gradient(900px 480px at 12% -8%, #c5d5cb 0%, transparent 55%),
+      radial-gradient(700px 420px at 100% 0%, #d7e0d4 0%, transparent 50%),
+      linear-gradient(180deg, #edf2ee 0%, var(--paper) 42%, #d8e2db 100%);
   }
-  main { max-width: 1100px; margin: 0 auto; padding: 48px 28px; }
-  h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.02em; }
-  .pitch { color: var(--muted); font-size: 19px; margin: 0 0 32px; max-width: 720px; }
-  .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
-  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
-  .card h2 { margin: 0 0 14px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-  button {
-    font: inherit; font-weight: 600; border-radius: 10px; padding: 11px 16px; cursor: pointer;
-    border: 1px solid var(--line); background: #18241f; color: var(--text); transition: background .15s, opacity .15s;
+  body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; opacity: 0.045;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  button:hover:not(:disabled) { background: #1f2f29; }
-  button:disabled { opacity: .4; cursor: not-allowed; }
-  button.primary { background: var(--pine); border-color: var(--pine); color: #04140d; }
-  button.primary:hover:not(:disabled) { background: var(--pine-hi); }
-  button.on { border-color: var(--pine-hi); color: var(--pine-hi); }
-  button.danger { color: var(--danger); }
-  .status { display: flex; align-items: center; gap: 10px; color: var(--muted); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a4a44; flex: none; }
+  .wrap { position: relative; max-width: 1120px; margin: 0 auto; padding: 36px 24px 48px; }
+  .brand {
+    font-family: Fraunces, Georgia, serif;
+    font-weight: 700;
+    font-size: clamp(48px, 9vw, 84px);
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    color: var(--pine-deep);
+    margin: 0 0 10px;
+  }
+  .lede { max-width: 34rem; color: var(--muted); font-size: 1.05rem; margin: 0 0 28px; }
+  .shell {
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .shell { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    padding: 16px 16px 14px;
+    backdrop-filter: blur(6px);
+  }
+  .panel h2 {
+    margin: 0 0 12px;
+    font-family: Fraunces, Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 500;
+    color: var(--pine-deep);
+  }
+  .phone-row { display: grid; gap: 6px; margin-bottom: 14px; }
+  .phone-row label { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .phone-row input {
+    width: 100%; border: 1px solid var(--line); background: var(--panel-strong);
+    border-radius: 2px; padding: 10px 12px; font: inherit; color: var(--ink);
+  }
+  .scenarios { display: grid; gap: 6px; max-height: 540px; overflow: auto; padding-right: 2px; }
+  .scenario {
+    text-align: left; width: 100%; cursor: pointer;
+    border: 1px solid transparent; border-bottom-color: var(--line);
+    background: transparent; color: var(--ink); font: inherit;
+    padding: 10px 8px; border-radius: 2px;
+  }
+  .scenario:hover { background: rgba(31, 92, 69, 0.06); }
+  .scenario.active { border-color: var(--pine); background: rgba(31, 92, 69, 0.1); }
+  .scenario .t { display: block; font-weight: 600; }
+  .scenario .b { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .kind {
+    display: inline-block; margin-top: 6px; font-size: 10px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--pine-deep); border: 1px solid var(--line);
+    padding: 2px 6px; border-radius: 2px;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
+  button.action {
+    font: inherit; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--pine); background: var(--pine); color: #f4faf6;
+    padding: 10px 14px; border-radius: 2px;
+  }
+  button.action.secondary { background: transparent; color: var(--pine-deep); }
+  button.action.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+  button.action:disabled { opacity: 0.4; cursor: not-allowed; }
+  .status-line { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-height: 1.2em; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8a9a90; }
+  .dot.live { background: var(--pine); box-shadow: 0 0 0 3px rgba(31,92,69,.18); }
   .dot.connecting { background: var(--warn); animation: pulse 1s infinite; }
-  .dot.live { background: var(--pine-hi); box-shadow: 0 0 10px var(--pine-hi); }
-  @keyframes pulse { 50% { opacity: .3; } }
-  #transcript { margin-top: 16px; height: 300px; overflow-y: auto; border-top: 1px solid var(--line); padding-top: 12px; }
-  #transcript:empty::before { content: "Transcript appears here during the call."; color: var(--muted); font-size: 14px; }
-  .line { margin: 0 0 10px; }
-  .line .who { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; }
-  .line.agent .who { color: var(--pine-hi); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  .err { color: var(--warn); font-size: 13px; min-height: 1.2em; margin-top: 6px; }
+
+  .stage-title { font-family: Fraunces, Georgia, serif; font-size: 1.35rem; margin: 0 0 4px; }
+  .stage-blurb { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .holdings { display: grid; gap: 8px; margin-bottom: 14px; }
+  .holding {
+    display: grid; grid-template-columns: 1fr auto; gap: 4px;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  .holding .a { font-weight: 600; }
+  .holding .m { color: var(--muted); font-size: 13px; }
+  .sit {
+    border-left: 3px solid var(--pine);
+    padding: 8px 0 8px 12px; margin: 0 0 14px; color: var(--ink);
+  }
+  .sit.danger { border-color: var(--danger); }
+  .sit.warn { border-color: var(--warn); }
+  .sources { display: grid; gap: 10px; }
+  .source {
+    padding: 10px 12px; background: var(--panel-strong);
+    border: 1px solid var(--line); border-radius: 2px;
+  }
+  .source .meta { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .source .snip { font-size: 13.5px; }
+
+  .transcript {
+    margin-top: 8px; min-height: 360px; max-height: 520px; overflow-y: auto;
+    padding: 4px 2px 8px;
+  }
+  .transcript:empty::before {
+    content: "Live transcript appears here once the call starts.";
+    color: var(--muted); font-size: 14px;
+  }
+  .line { margin: 0 0 12px; }
+  .line .who {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.07em;
+    text-transform: uppercase; margin-right: 6px;
+  }
+  .line.agent .who { color: var(--pine); }
   .line.user .who { color: var(--muted); }
-  .line.interim { opacity: .65; }
-  .prices { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
-  .price { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-  .price .sym { font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: .06em; }
-  .price .val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .chg.up { color: var(--pine-hi); } .chg.down { color: var(--danger); }
-  .incident { border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line); color: var(--muted); }
-  .incident.active { border-color: var(--danger); background: rgba(224, 86, 91, .08); color: var(--text); }
-  .incident b { color: var(--danger); }
-  .small { font-size: 13px; color: var(--muted); }
-  .err { color: var(--warn); font-size: 13px; margin-top: 8px; min-height: 1em; }
-  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+  .line.interim { opacity: 0.65; }
+
+  .prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .price { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .price .sym { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .price .val { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chg.up { color: var(--pine); } .chg.down { color: var(--danger); }
+  .incident { font-size: 13px; color: var(--muted); }
+  .incident.active { color: var(--danger); }
+
+  footer.note {
+    margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 13px; max-width: 46rem;
+  }
+  footer.note strong { color: var(--pine-deep); font-weight: 600; }
 </style>
 </head>
 <body>
-<main>
-  <h1>🌲 Pine — your steady guardian through crypto winter</h1>
-  <p class="pitch">A calm voice that checks tokens, links and price crashes for you, and never tells you to buy, sell or hold.</p>
+<div class="wrap">
+  <h1 class="brand">Pine</h1>
+  <p class="lede">Pick a scenario. Pine opens a call, walks the portfolio situation, and quotes what markets and social feeds are saying — without telling anyone to buy or sell.</p>
 
-  <div class="grid">
-    <section class="card">
-      <h2>Call</h2>
-      <div class="buttons">
-        <button id="call" class="primary">📞 Call Pine</button>
-        <button id="share" disabled>🖥️ Share screen</button>
-        <button id="hangup" class="danger" disabled>⏹ Hang up</button>
+  <div class="shell">
+    <aside class="panel">
+      <h2>Scenarios</h2>
+      <div class="phone-row">
+        <label for="phone">Notify number (demo)</label>
+        <input id="phone" type="tel" placeholder="+43 …" autocomplete="tel">
       </div>
-      <div class="status"><span id="dot" class="dot"></span><span id="callStatus">Not connected</span></div>
-      <div id="callErr" class="err"></div>
-      <div id="transcript"></div>
+      <div id="scenarios" class="scenarios"></div>
+      <div class="actions">
+        <button id="run" class="action" disabled>Run &amp; call</button>
+        <button id="reset" class="action secondary">Reset</button>
+      </div>
+      <p class="err" id="sideErr"></p>
+    </aside>
+
+    <section class="panel">
+      <h2>Situation</h2>
+      <div id="stage">
+        <p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the synthetic brief Pine will use on the call.</p>
+      </div>
+      <div class="actions">
+        <button id="hangup" class="action danger" disabled>End call</button>
+        <button id="share" class="action secondary" disabled>Share screen</button>
+      </div>
+      <div class="status-line"><span id="dot" class="dot"></span><span id="callStatus">Idle</span></div>
+      <p class="err" id="callErr"></p>
       <div id="audio" hidden></div>
     </section>
 
-    <section class="card">
-      <h2>Market watch</h2>
-      <div class="buttons">
-        <button id="crash">💥 Simulate crash</button>
-        <button id="reset">↺ Reset</button>
-      </div>
+    <aside class="panel">
+      <h2>Live call</h2>
       <div id="prices" class="prices"></div>
-      <div id="incident" class="incident">Watching. No active incident.</div>
-      <div id="monErr" class="err"></div>
-      <p class="small" id="updated"></p>
-    </section>
+      <div id="incident" class="incident">No active monitor incident.</div>
+      <div id="transcript" class="transcript" aria-live="polite"></div>
+    </aside>
   </div>
 
-  <footer>Read-only. Pine never asks for seed phrases, private keys or passwords, and can't move funds.</footer>
-</main>
+  <footer class="note">
+    <strong>Demo surface.</strong> Full voice and video calling (including outbound phone) is possible with Mazed — this page is the staged demo: scenario triggers, portfolio context, X/news justification, and a live transcript in the browser.
+    Read-only by design. Pine never asks for seed phrases or private keys.
+  </footer>
+</div>
 
 <script>
 const LK = window.LivekitClient;
 const $ = (id) => document.getElementById(id);
+const phoneKey = "pine.demo.phone";
+
 let room = null;
+let scenarios = [];
+let selected = null;
+let brief = null;
+
+$("phone").value = localStorage.getItem(phoneKey) || "";
+$("phone").addEventListener("change", () => localStorage.setItem(phoneKey, $("phone").value.trim()));
 
 function setCall(state, text) {
-  $("dot").className = "dot " + (state === "connecting" ? "connecting" : state === "live" ? "live" : "");
+  $("dot").className = "dot " + (state === "connecting" ? "connecting" : state === "live" || state === "joined" ? "live" : "");
   $("callStatus").textContent = text;
   const inCall = state === "connecting" || state === "live" || state === "joined";
-  $("call").disabled = inCall;
+  $("run").disabled = !selected || inCall;
   $("hangup").disabled = !inCall;
   $("share").disabled = !(state === "live" || state === "joined");
 }
 
-function isAgent(p) {
-  return p && (p.kind === LK.ParticipantKind?.AGENT || /agent/i.test(p.identity || ""));
+function money(n) {
+  if (n == null || Number.isNaN(Number(n))) return "—";
+  return "$" + Number(n).toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 4 : 2 });
 }
 
-// --- Transcripts (lk.transcription text streams; optional) ---------------------
+function renderScenarios(list) {
+  const box = $("scenarios");
+  box.innerHTML = "";
+  list.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "scenario" + (selected === s.id ? " active" : "");
+    btn.innerHTML = '<span class="t"></span><span class="b"></span><span class="kind"></span>';
+    btn.querySelector(".t").textContent = s.title;
+    btn.querySelector(".b").textContent = s.blurb;
+    btn.querySelector(".kind").textContent = s.kind;
+    btn.onclick = () => selectScenario(s.id);
+    box.appendChild(btn);
+  });
+}
+
+async function selectScenario(id) {
+  selected = id;
+  renderScenarios(scenarios);
+  $("run").disabled = false;
+  $("sideErr").textContent = "";
+  const meta = scenarios.find((s) => s.id === id);
+  $("stage").innerHTML = `<p class="stage-title"></p><p class="stage-blurb"></p>`;
+  $("stage").querySelector(".stage-title").textContent = meta?.title || id;
+  $("stage").querySelector(".stage-blurb").textContent = meta?.blurb || "";
+}
+
+function renderBrief(data) {
+  brief = data;
+  const sit = data.situation || {};
+  const danger = /DANGER|DEPEG|CRASH/i.test(JSON.stringify(sit));
+  const warn = /CAUTION/i.test(JSON.stringify(sit));
+  const stage = $("stage");
+  stage.innerHTML = "";
+
+  const title = document.createElement("p");
+  title.className = "stage-title";
+  title.textContent = data.title;
+  stage.appendChild(title);
+
+  const blurb = document.createElement("p");
+  blurb.className = "stage-blurb";
+  blurb.textContent = data.ask_pine || "";
+  stage.appendChild(blurb);
+
+  const holdings = document.createElement("div");
+  holdings.className = "holdings";
+  (data.portfolio || []).forEach((h) => {
+    const row = document.createElement("div");
+    row.className = "holding";
+    row.innerHTML = '<div><div class="a"></div><div class="m"></div></div><div class="a"></div>';
+    row.querySelector(".a").textContent = h.asset;
+    row.querySelector(".m").textContent = h.label || "";
+    row.children[1].textContent = h.amount;
+    holdings.appendChild(row);
+  });
+  stage.appendChild(holdings);
+
+  const sitEl = document.createElement("div");
+  sitEl.className = "sit" + (danger ? " danger" : warn ? " warn" : "");
+  const bits = [];
+  if (sit.event) bits.push(sit.event);
+  if (sit.asset) bits.push(sit.asset);
+  if (sit.price != null) bits.push("at " + money(sit.price));
+  if (sit.change_24h_pct != null) bits.push((sit.change_24h_pct > 0 ? "+" : "") + Number(sit.change_24h_pct).toFixed(1) + "% 24h");
+  if (sit.expected_verdict) bits.push("expected " + sit.expected_verdict);
+  if (sit.url) bits.push(sit.url);
+  if (sit.address) bits.push(sit.address);
+  sitEl.textContent = bits.join(" · ") || "Scenario loaded.";
+  stage.appendChild(sitEl);
+
+  const sources = document.createElement("div");
+  sources.className = "sources";
+  (data.sources || []).forEach((s) => {
+    const el = document.createElement("div");
+    el.className = "source";
+    el.innerHTML = '<div class="meta"></div><div class="snip"></div>';
+    el.querySelector(".meta").textContent = [s.platform, s.handle || s.label].filter(Boolean).join(" · ");
+    el.querySelector(".snip").textContent = s.snippet || "";
+    sources.appendChild(el);
+  });
+  stage.appendChild(sources);
+}
+
 const segments = new Map();
 function showSegment(id, who, text, final) {
   let el = segments.get(id);
@@ -141,7 +351,7 @@ function registerTranscripts(r) {
           text += chunk;
           showSegment(id, who, text, false);
         }
-      } catch (_) { /* stream closed early */ }
+      } catch (_) {}
       showSegment(id, who, text, true);
     });
   } catch (e) {
@@ -149,10 +359,13 @@ function registerTranscripts(r) {
   }
 }
 
-// --- Call ---------------------------------------------------------------------
-async function call() {
+function isAgent(p) {
+  return p && (p.kind === LK.ParticipantKind?.AGENT || /agent/i.test(p.identity || ""));
+}
+
+async function startCall() {
   $("callErr").textContent = "";
-  if (!LK) { $("callErr").textContent = "Couldn't load livekit-client from the CDN."; return; }
+  if (!LK) { $("callErr").textContent = "LiveKit client failed to load."; return; }
   setCall("connecting", "Connecting…");
   try {
     const resp = await fetch("/token", { method: "POST" });
@@ -166,16 +379,22 @@ async function call() {
         if (track.kind === LK.Track.Kind.Audio) $("audio").appendChild(track.attach());
       })
       .on(LK.RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()))
-      .on(LK.RoomEvent.ParticipantConnected, (p) => { if (isAgent(p) || room.remoteParticipants.size) setCall("joined", "Pine joined"); })
-      .on(LK.RoomEvent.ParticipantDisconnected, () => { if (!room.remoteParticipants.size) setCall("live", "Pine left the call"); })
-      .on(LK.RoomEvent.LocalTrackUnpublished, (pub) => { if (pub.source === LK.Track.Source.ScreenShare) shareOff(); })
+      .on(LK.RoomEvent.ParticipantConnected, (p) => {
+        if (isAgent(p) || room.remoteParticipants.size) setCall("joined", "Pine joined");
+      })
+      .on(LK.RoomEvent.ParticipantDisconnected, () => {
+        if (!room.remoteParticipants.size) setCall("live", "Pine left the call");
+      })
+      .on(LK.RoomEvent.LocalTrackUnpublished, (pub) => {
+        if (pub.source === LK.Track.Source.ScreenShare) shareOff();
+      })
       .on(LK.RoomEvent.Disconnected, () => ended());
 
     await room.connect(data.url, data.token);
     await room.startAudio();
     await room.localParticipant.setMicrophoneEnabled(true);
     if (room.remoteParticipants.size) setCall("joined", "Pine joined");
-    else setCall("live", "Connected. Waiting for Pine to join…");
+    else setCall("live", "Connected — waiting for Pine…");
   } catch (e) {
     console.error(e);
     $("callErr").textContent = "Call failed: " + (e.message || e);
@@ -189,11 +408,11 @@ function ended() {
   $("audio").innerHTML = "";
   shareOff();
   setCall("ended", "Call ended");
+  $("run").disabled = !selected;
 }
 
 function shareOff() {
-  $("share").classList.remove("on");
-  $("share").textContent = "🖥️ Share screen";
+  $("share").textContent = "Share screen";
 }
 
 async function toggleShare() {
@@ -201,19 +420,49 @@ async function toggleShare() {
   const on = !room.localParticipant.isScreenShareEnabled;
   try {
     await room.localParticipant.setScreenShareEnabled(on);
-    $("share").classList.toggle("on", on);
-    $("share").textContent = on ? "🖥️ Stop sharing" : "🖥️ Share screen";
+    $("share").textContent = on ? "Stop sharing" : "Share screen";
   } catch (e) {
     $("callErr").textContent = "Screen share failed: " + (e.message || e);
   }
 }
 
-$("call").onclick = call;
-$("hangup").onclick = async () => { if (room) await room.disconnect(); ended(); };
-$("share").onclick = toggleShare;
+async function runSelected() {
+  if (!selected) return;
+  $("sideErr").textContent = "";
+  $("run").disabled = true;
+  try {
+    const resp = await fetch("/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenario: selected, phone: $("phone").value.trim() || null }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.ok === false) throw new Error(data.error || "HTTP " + resp.status);
+    if (data.warning) $("sideErr").textContent = data.warning;
+    renderBrief(data.scenario);
+    await startCall();
+  } catch (e) {
+    $("sideErr").textContent = String(e.message || e);
+    $("run").disabled = !selected;
+  }
+}
 
-// --- Monitor ------------------------------------------------------------------
-const fmt = (n) => n == null ? "—" : "$" + Number(n).toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 4 : 2 });
+async function resetAll() {
+  $("sideErr").textContent = "";
+  try {
+    await fetch("/reset", { method: "POST" });
+  } catch (_) {}
+  if (room) await room.disconnect();
+  ended();
+  $("transcript").innerHTML = "";
+  segments.clear();
+  brief = null;
+  selected = null;
+  renderScenarios(scenarios);
+  $("stage").innerHTML = '<p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the synthetic brief Pine will use on the call.</p>';
+  $("run").disabled = true;
+  poll();
+}
 
 function renderStatus(s) {
   const prices = s.prices || {};
@@ -222,61 +471,53 @@ function renderStatus(s) {
     const chg = r && r.change_24h_pct;
     const div = document.createElement("div");
     div.className = "price";
-    div.innerHTML = '<div class="sym"></div><div class="val"></div><div class="chg small"></div>';
+    div.innerHTML = '<div class="sym"></div><div class="val"></div><div class="chg"></div>';
     div.querySelector(".sym").textContent = sym;
-    div.querySelector(".val").textContent = fmt(r && r.price);
+    div.querySelector(".val").textContent = money(r && r.price);
     const c = div.querySelector(".chg");
-    if (chg != null) { c.textContent = (chg > 0 ? "+" : "") + Number(chg).toFixed(2) + "% 24h"; c.classList.add(chg >= 0 ? "up" : "down"); }
+    if (chg != null) {
+      c.textContent = (chg > 0 ? "+" : "") + Number(chg).toFixed(2) + "%";
+      c.classList.add(chg >= 0 ? "up" : "down");
+    }
     $("prices").appendChild(div);
   }
-  if (!Object.keys(prices).length) $("prices").innerHTML = '<p class="small">Waiting for the first price check…</p>';
-
   const inc = s.incident;
   const box = $("incident");
   if (inc) {
     box.className = "incident active";
-    box.innerHTML = "<b></b> <span></span><div class='small'></div>";
-    box.querySelector("b").textContent = `${inc.event || "INCIDENT"} · ${inc.asset || ""}`;
-    const chg = inc.change_24h_pct != null ? ` (${Number(inc.change_24h_pct).toFixed(1)}% 24h)` : "";
-    box.querySelector("span").textContent = `at ${fmt(inc.price)}${chg}`;
-    box.querySelector(".small").textContent = inc.note || "";
+    box.textContent = `${inc.event || "INCIDENT"} · ${inc.asset || ""} at ${money(inc.price)}`;
   } else {
     box.className = "incident";
-    box.textContent = "Watching. No active incident.";
+    box.textContent = "No active monitor incident.";
   }
-  $("monErr").textContent = s.error ? "Monitor: " + s.error : "";
 }
 
 async function poll() {
   try {
     const resp = await fetch("/status");
     const s = await resp.json();
-    if (!resp.ok) throw new Error(s.error || "HTTP " + resp.status);
-    renderStatus(s);
-    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
-  } catch (e) {
-    $("monErr").textContent = "Monitor offline: " + (e.message || e);
-  }
+    if (resp.ok) renderStatus(s);
+  } catch (_) {}
 }
 
-async function post(path, btn) {
-  btn.disabled = true;
+async function boot() {
   try {
-    const resp = await fetch(path, { method: "POST" });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok || data.ok === false) $("monErr").textContent = data.error || "HTTP " + resp.status;
+    const resp = await fetch("/scenarios");
+    const data = await resp.json();
+    scenarios = data.scenarios || [];
+    renderScenarios(scenarios);
   } catch (e) {
-    $("monErr").textContent = String(e.message || e);
-  } finally {
-    btn.disabled = false;
-    poll();
+    $("sideErr").textContent = "Could not load scenarios: " + (e.message || e);
   }
+  poll();
+  setInterval(poll, 2000);
 }
 
-$("crash").onclick = () => post("/crash", $("crash"));
-$("reset").onclick = () => post("/reset", $("reset"));
-poll();
-setInterval(poll, 2000);
+$("run").onclick = runSelected;
+$("reset").onclick = resetAll;
+$("hangup").onclick = async () => { if (room) await room.disconnect(); ended(); };
+$("share").onclick = toggleShare;
+boot();
 </script>
 </body>
 </html>

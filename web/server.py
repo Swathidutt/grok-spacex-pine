@@ -1,18 +1,19 @@
-"""Pine landing page with a "Call Pine" button.
+"""Pine demo dashboard.
 
 Run from the repo root:  python -m web.server   ->  http://127.0.0.1:8200
-  GET  /        the page (web/index.html)
-  POST /token   {"url", "token", "room"}: a LiveKit join token for a fresh room "pine-<id>"
-  POST /crash, POST /reset, GET /status   proxied to the monitor on :8100
-
-LIVEKIT_API_SECRET and PINE_TOKEN stay in this process; the browser only gets a
-short-lived join token.
+  GET  /              dashboard (web/index.html)
+  GET  /scenarios     10 demo scenarios (catalog)
+  POST /run           {"scenario": "<id>"} → optional monitor crash + demo brief
+  POST /token         LiveKit join token for a fresh room
+  POST /crash, /reset, GET /status   proxied to the monitor on :8100
 """
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
+from datetime import datetime, timezone
 from datetime import timedelta
 from pathlib import Path
 
@@ -25,6 +26,8 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from mcp_server.scenarios.catalog import CATALOG, get_scenario, list_scenarios
+
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 if os.getenv("PINE_ENV_FILE"):
@@ -36,6 +39,8 @@ MONITOR_URL = os.getenv("PINE_MONITOR_URL", "http://127.0.0.1:8100").rstrip("/")
 ROOM_PREFIX = "pine-"
 TOKEN_TTL = timedelta(minutes=30)
 INDEX = Path(__file__).resolve().parent / "index.html"
+STATE_DIR = ROOT / ".pine_state"
+BRIEF_PATH = STATE_DIR / "demo_brief.json"
 
 
 def _env(name: str) -> str:
@@ -43,12 +48,10 @@ def _env(name: str) -> str:
 
 
 def new_room() -> str:
-    """A fresh room per call, so the agent is always dispatched to an empty room."""
     return f"{ROOM_PREFIX}{secrets.token_hex(4)}"
 
 
 def mint_token(identity: str | None = None, room: str | None = None) -> dict[str, str]:
-    """Join token for one room: publish (mic + screen), subscribe and data. Raises KeyError if not configured."""
     url, key, secret = _env("LIVEKIT_URL"), _env("LIVEKIT_API_KEY"), _env("LIVEKIT_API_SECRET")
     missing = [n for n, v in (("LIVEKIT_URL", url), ("LIVEKIT_API_KEY", key), ("LIVEKIT_API_SECRET", secret)) if not v]
     if missing:
@@ -68,6 +71,23 @@ def mint_token(identity: str | None = None, room: str | None = None) -> dict[str
     return {"url": url, "token": jwt, "room": room, "identity": identity}
 
 
+def _write_brief(scenario: dict, phone: str | None = None) -> dict:
+    brief = {
+        "scenario_id": scenario["id"],
+        "title": scenario["title"],
+        "kind": scenario["kind"],
+        "portfolio": scenario["portfolio"],
+        "situation": scenario["situation"],
+        "sources": scenario["sources"],
+        "ask_pine": scenario["ask_pine"],
+        "phone": phone or None,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+    }
+    STATE_DIR.mkdir(exist_ok=True)
+    BRIEF_PATH.write_text(json.dumps(brief, indent=2))
+    return brief
+
+
 async def index(_: Request) -> Response:
     return FileResponse(INDEX, media_type="text/html")
 
@@ -77,6 +97,10 @@ async def token(_: Request) -> JSONResponse:
         return JSONResponse(mint_token(), headers={"Cache-Control": "no-store"})
     except KeyError as exc:
         return JSONResponse({"ok": False, "error": f"missing in .env: {exc.args[0]}"}, status_code=500)
+
+
+async def scenarios(_: Request) -> JSONResponse:
+    return JSONResponse({"ok": True, "count": len(CATALOG), "scenarios": list_scenarios()})
 
 
 async def _proxy(method: str, path: str, body: bytes = b"") -> JSONResponse:
@@ -93,7 +117,8 @@ async def _proxy(method: str, path: str, body: bytes = b"") -> JSONResponse:
         return JSONResponse(data, status_code=resp.status_code)
     except httpx.HTTPError as exc:
         return JSONResponse(
-            {"ok": False, "error": f"monitor unreachable at {MONITOR_URL} ({exc.__class__.__name__})"}, status_code=502
+            {"ok": False, "error": f"monitor unreachable at {MONITOR_URL} ({exc.__class__.__name__})"},
+            status_code=502,
         )
 
 
@@ -102,6 +127,7 @@ async def crash(request: Request) -> JSONResponse:
 
 
 async def reset(_: Request) -> JSONResponse:
+    BRIEF_PATH.unlink(missing_ok=True)
     return await _proxy("POST", "/reset")
 
 
@@ -109,10 +135,61 @@ async def status(_: Request) -> JSONResponse:
     return await _proxy("GET", "/status")
 
 
+async def run_scenario(request: Request) -> JSONResponse:
+    """Load a catalog scenario, optionally fire the monitor, write a demo brief for the UI/agent."""
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": "body must be JSON"}, status_code=400)
+
+    scenario_id = (body.get("scenario") or "").strip()
+    phone = (body.get("phone") or "").strip() or None
+    scenario = get_scenario(scenario_id)
+    if not scenario:
+        return JSONResponse(
+            {"ok": False, "error": f"unknown scenario {scenario_id!r}", "scenarios": list(CATALOG)},
+            status_code=400,
+        )
+
+    monitor_result = None
+    hook = scenario.get("monitor_scenario")
+    if hook:
+        payload = json.dumps({"scenario": hook}).encode()
+        proxied = await _proxy("POST", "/crash", payload)
+        monitor_result = json.loads(proxied.body.decode())
+        if proxied.status_code >= 400 or monitor_result.get("ok") is False:
+            # Still return the brief so the UI can demo without a live monitor.
+            brief = _write_brief(scenario, phone)
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "scenario": scenario,
+                    "brief": brief,
+                    "monitor": monitor_result,
+                    "warning": "monitor crash hook failed; showing synthetic brief only",
+                }
+            )
+
+    brief = _write_brief(scenario, phone)
+    return JSONResponse({"ok": True, "scenario": scenario, "brief": brief, "monitor": monitor_result})
+
+
+async def brief(_: Request) -> JSONResponse:
+    if not BRIEF_PATH.exists():
+        return JSONResponse({"ok": True, "brief": None})
+    try:
+        return JSONResponse({"ok": True, "brief": json.loads(BRIEF_PATH.read_text())})
+    except json.JSONDecodeError:
+        return JSONResponse({"ok": False, "error": "corrupt demo brief"}, status_code=500)
+
+
 app = Starlette(
     routes=[
         Route("/", index, methods=["GET"]),
         Route("/token", token, methods=["POST"]),
+        Route("/scenarios", scenarios, methods=["GET"]),
+        Route("/run", run_scenario, methods=["POST"]),
+        Route("/brief", brief, methods=["GET"]),
         Route("/crash", crash, methods=["POST"]),
         Route("/reset", reset, methods=["POST"]),
         Route("/status", status, methods=["GET"]),

@@ -44,6 +44,11 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "drop_pct": -20.0,  # price = current price * 0.8
         "note": "Simulated 20% ETH crash for the Pine demo",
     },
+    "eth_soft": {
+        "asset": "ETH",
+        "drop_pct": -2.0,
+        "note": "Small −2% ETH move — under the Olostep scrape threshold (demo)",
+    },
 }
 DEFAULT_SCENARIO = "usdc_depeg"
 
