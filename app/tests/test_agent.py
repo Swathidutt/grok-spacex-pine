@@ -1,0 +1,141 @@
+"""Offline tests for app.agent: tool wrapper limits and the speak-first incident watcher."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import pytest
+
+from app import agent
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+# --- Tool wrapper -------------------------------------------------------------
+
+def test_tools_keep_names_params_and_docstrings():
+    from livekit.agents.llm import utils
+
+    schemas = {s["name"]: s for s in (utils.build_legacy_openai_schema(t, internally_tagged=True) for t in agent.TOOLS)}
+    assert set(schemas) == {"get_price", "check_token_risk", "check_domain", "risk_verdict"}
+    assert list(schemas["check_token_risk"]["parameters"]["properties"]) == ["address", "chain"]
+    assert schemas["check_token_risk"]["parameters"]["required"] == ["address"]
+    assert schemas["check_domain"]["parameters"]["required"] == ["url"]
+    assert "phishing" in schemas["check_domain"]["description"]
+
+
+def test_wrapper_passes_result_through():
+    async def ok(x: str) -> dict[str, Any]:
+        """Doc."""
+        return {"ok": True, "x": x}
+
+    assert run(agent.pine_tool(ok)("hi")) == {"ok": True, "x": "hi"}
+
+
+def test_wrapper_times_out(monkeypatch):
+    monkeypatch.setattr(agent, "TOOL_TIMEOUT_S", 0.05)
+
+    async def slow() -> dict[str, Any]:
+        """Doc."""
+        await asyncio.sleep(1)
+        return {"ok": True}
+
+    r = run(agent.pine_tool(slow)())
+    assert r["ok"] is False and "longer than" in r["error"]
+
+
+def test_wrapper_turns_exceptions_into_errors():
+    async def boom() -> dict[str, Any]:
+        """Doc."""
+        raise RuntimeError("secret-ish detail")
+
+    r = run(agent.pine_tool(boom)())
+    assert r == {"ok": False, "error": "boom failed (RuntimeError)"}
+
+
+def test_results_kept_under_10kb():
+    big = {"ok": True, "verdict": "SAFE", "raw_flags": ["x" * 50] * 400}
+    slim = agent._shrink(big)
+    assert "raw_flags" not in slim and slim["verdict"] == "SAFE"
+    huge = agent._shrink({"ok": True, "blob": "y" * 50_000})
+    assert huge["ok"] is False and len(json.dumps(huge)) < agent.MAX_RESULT_BYTES
+
+
+def test_risk_verdict_tool_uses_rules():
+    r = run(agent.risk_verdict({"ok": True, "url": "uniswap.org", "domain": "uniswap.org", "on_phishing_list": True,
+                                "sources": ["rdap", "goplus"], "missing_sources": []}))
+    assert r["verdict"] == "DANGER"
+
+
+# --- Speak first on incidents ----------------------------------------------------
+
+class FakeSession:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    async def generate_reply(self, instructions: str) -> None:
+        self.prompts.append(instructions)
+
+
+def _watch(monkeypatch, states: list[dict[str, Any] | None], seen: str | None = None) -> FakeSession:
+    """Run the watcher over a sequence of incident-file states, one per poll."""
+    monkeypatch.setattr(agent, "INCIDENT_POLL_S", 0)
+    feed = iter(states)
+
+    def fake_get():
+        try:
+            return next(feed)
+        except StopIteration:
+            raise asyncio.CancelledError from None
+
+    monkeypatch.setattr(agent.incident_state, "get", fake_get)
+    session = FakeSession()
+    with pytest.raises(asyncio.CancelledError):
+        run(agent.watch_incidents(session, seen))
+    return session
+
+
+INC1 = {"incident_id": "incident-usdc-depeg-120000", "event": "DEPEG", "asset": "USDC", "price": 0.88, "change_24h_pct": -12}
+INC2 = {**INC1, "incident_id": "incident-eth-crash-120500", "event": "CRASH", "asset": "ETH"}
+
+
+def test_speaks_once_per_new_incident(monkeypatch):
+    s = _watch(monkeypatch, [None, INC1, INC1, INC1, INC2, INC2])
+    assert len(s.prompts) == 2
+    assert "USDC" in s.prompts[0] and "get_price" in s.prompts[0] and "No buy, sell or hold advice" in s.prompts[0]
+    assert "incident-eth-crash-120500" in s.prompts[1]
+
+
+def test_does_not_repeat_incident_already_announced_at_start(monkeypatch):
+    assert _watch(monkeypatch, [INC1, INC1], seen=INC1["incident_id"]).prompts == []
+
+
+def test_same_incident_after_reset_is_announced_again(monkeypatch):
+    assert len(_watch(monkeypatch, [INC1, None, INC1]).prompts) == 2
+
+
+def test_failed_reply_keeps_watching(monkeypatch):
+    class Flaky(FakeSession):
+        async def generate_reply(self, instructions: str) -> None:
+            if not self.prompts:
+                self.prompts.append("failed")
+                raise RuntimeError("generate_reply timed out")
+            self.prompts.append(instructions)
+
+    monkeypatch.setattr(agent, "INCIDENT_POLL_S", 0)
+    feed = iter([INC1, INC2])
+    monkeypatch.setattr(agent.incident_state, "get", lambda: next(feed))
+    session = Flaky()
+    with pytest.raises((StopIteration, RuntimeError)):
+        run(agent.watch_incidents(session, None))
+    assert len(session.prompts) == 2
+
+
+def test_instructions_cover_hard_rules():
+    text = agent.INSTRUCTIONS.lower()
+    for phrase in ("risk_verdict", "never invent", "buy, sell or hold", "seed phrases", "private keys", "read-only", "shares their screen"):
+        assert phrase in text, phrase
