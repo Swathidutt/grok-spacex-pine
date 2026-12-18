@@ -1,6 +1,6 @@
 # Pine MCP tool contract
 
-Agreed shapes for Mazed/Grok ↔ FastMCP. Change only after the team agrees.
+Agreed shapes for the Pine agent (Mazed Percept-1) ↔ tools / FastMCP. Change only after the team agrees.
 
 **Conventions (all tools)**
 - Every response includes `ok: true | false`.
@@ -300,4 +300,4 @@ Each reason is `RULE_NAME: plain text`; DANGER reasons come first. `SAFE` has `r
 
 **Centrally issued:** issuer-native USDT/USDC on the 7 chains (by chain + address, see `CENTRALLY_ISSUED` in `rules.py`). Their owner-power flags become one reason, `CENTRALLY_ISSUED: issuer can freeze or change balances` (CAUTION, never DANGER). Honeypot, tax and liquidity rules still apply. Live: USDT → CAUTION, USDC → SAFE.
 
-Deterministic: same inputs → same `verdict` + `reasons`. Grok must quote `reasons`, never invent a verdict.
+Deterministic: same inputs → same `verdict` + `reasons`. The model must quote `reasons`, never invent a verdict.
