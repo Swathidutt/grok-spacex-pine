@@ -16,6 +16,7 @@ import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -109,6 +110,64 @@ async def price_override(request: Request) -> JSONResponse:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
 
+class AcceptFixMiddleware:
+    """Make /mcp usable for browsers + Mazed without hanging.
+
+    - GET without an explicit text/event-stream Accept is almost always a
+      browser tab or a Mazed "open URL" probe. Streamable-HTTP would open an
+      endless SSE stream (looks like infinite loading) — answer with JSON instead.
+    - POST clients that omit Accept / Content-Type get the headers MCP requires.
+    - Real MCP clients that GET with Accept: text/event-stream still get SSE.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope.get("path", "").startswith("/mcp"):
+            return await self.app(scope, receive, send)
+
+        method = scope.get("method", "GET")
+        accept = ""
+        headers_out = []
+        for key, value in scope.get("headers", []):
+            if key == b"accept":
+                accept = value.decode()
+            else:
+                headers_out.append((key, value))
+
+        # Browser / Mazed probe: don't open a forever SSE stream.
+        if method == "GET" and "text/event-stream" not in accept:
+            tools = await mcp.list_tools()
+            body = {
+                "ok": True,
+                "server": "pine",
+                "transport": "streamable-http",
+                "message": "MCP endpoint is up. Agents must POST JSON-RPC here; opening this URL in a browser is only a health check.",
+                "tools": [t.name for t in tools],
+                "auth": "Authorization: Bearer <PINE_TOKEN>  or  ?token=<PINE_TOKEN>",
+                "inspector": 'npx @modelcontextprotocol/inspector --cli <url> --transport http --header "Authorization: Bearer <token>" --method tools/list',
+            }
+            response = JSONResponse(body)
+            await response(scope, receive, send)
+            return
+
+        if method == "POST":
+            for needed in ("application/json", "text/event-stream"):
+                if needed not in accept:
+                    accept = f"{accept}, {needed}" if accept else needed
+            headers_out.append((b"accept", accept.encode()))
+            if not any(k == b"content-type" for k, _ in headers_out):
+                headers_out.append((b"content-type", b"application/json"))
+            scope = {**scope, "headers": headers_out}
+        elif method == "GET":
+            # Real SSE client — keep Accept as provided.
+            headers_out.append((b"accept", accept.encode()))
+            scope = {**scope, "headers": headers_out}
+
+        return await self.app(scope, receive, send)
+
+
 class TokenAuthMiddleware:
     """Require PINE_TOKEN via `Authorization: Bearer`, `X-Pine-Token` or `?token=`."""
 
@@ -118,7 +177,11 @@ class TokenAuthMiddleware:
         self.open_paths = open_paths
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"] in self.open_paths:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        # Browser / Mazed CORS preflight must not require a token — pass through
+        # so the inner CORSMiddleware can answer with the right headers.
+        if scope.get("method") == "OPTIONS" or scope["path"] in self.open_paths:
             return await self.app(scope, receive, send)
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
         auth = headers.get("authorization", "")
@@ -135,7 +198,16 @@ class TokenAuthMiddleware:
 
 def build_app():
     app = mcp.streamable_http_app()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["mcp-session-id", "mcp-protocol-version"],
+    )
+    app = AcceptFixMiddleware(app)
     if config.PINE_TOKEN:
+        # Outer wrap so CORS headers still apply on 401s from auth.
         app = TokenAuthMiddleware(app, config.PINE_TOKEN)
     return app
 
@@ -143,8 +215,10 @@ def build_app():
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     auth = "token required" if config.PINE_TOKEN else "NO AUTH (PINE_TOKEN empty)"
-    log.info("Pine MCP on http://%s:%s/mcp (%s, DEMO_MODE=%s)", config.HOST, config.PORT, auth, config.DEMO_MODE)
-    uvicorn.run(build_app(), host=config.HOST, port=config.PORT, log_level="info")
+    # Bind all interfaces so cloudflared (and LAN peers) can always reach us.
+    host = "0.0.0.0" if config.HOST in {"127.0.0.1", "localhost"} else config.HOST
+    log.info("Pine MCP on http://%s:%s/mcp (%s, DEMO_MODE=%s)", host, config.PORT, auth, config.DEMO_MODE)
+    uvicorn.run(build_app(), host=host, port=config.PORT, log_level="info")
 
 
 if __name__ == "__main__":
