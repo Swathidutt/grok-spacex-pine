@@ -36,7 +36,7 @@ def test_token_returns_url_and_valid_join_token(client):
     claims = api.TokenVerifier(KEY, SECRET).verify(data["token"])
     assert claims.identity == data["identity"] and claims.identity.startswith("guest-")
     v = claims.video
-    assert v.room == "pine-demo" and v.room_join
+    assert v.room == data["room"] and v.room.startswith("pine-") and v.room_join
     assert v.can_publish and v.can_subscribe and v.can_publish_data
     assert not v.room_admin and not v.room_create
 
@@ -48,8 +48,11 @@ def test_token_ttl_is_30_minutes(client):
     assert claims["exp"] - claims["nbf"] == 30 * 60
 
 
-def test_each_call_gets_a_new_identity(client):
-    assert client.post("/token").json()["identity"] != client.post("/token").json()["identity"]
+def test_each_call_gets_a_new_identity_and_room(client):
+    a, b = client.post("/token").json(), client.post("/token").json()
+    assert a["identity"] != b["identity"]
+    assert a["room"] != b["room"]
+    assert api.TokenVerifier(KEY, SECRET).verify(b["token"]).video.room == b["room"]
 
 
 def test_secret_never_in_response(client):

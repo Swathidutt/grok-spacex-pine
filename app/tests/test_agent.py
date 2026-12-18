@@ -28,6 +28,40 @@ def test_tools_keep_names_params_and_docstrings():
     assert "phishing" in schemas["check_domain"]["description"]
 
 
+def test_tool_names_are_unique():
+    from livekit.agents.llm import utils
+
+    names = [utils.build_legacy_openai_schema(t, internally_tagged=True)["name"] for t in agent.TOOLS]
+    assert len(names) == len(set(names)), names
+
+
+def test_wrapper_reads_timeout_at_call_time(monkeypatch):
+    async def slow() -> dict[str, Any]:
+        """Doc."""
+        await asyncio.sleep(1)
+        return {"ok": True}
+
+    tool = agent.pine_tool(slow)  # built before the change below
+    monkeypatch.setattr(agent, "TOOL_TIMEOUT_S", 0.05)
+    assert "longer than 0.05s" in run(tool())["error"]
+
+
+def test_wrapper_custom_timeout_wins():
+    async def slow() -> dict[str, Any]:
+        """Doc."""
+        await asyncio.sleep(1)
+        return {"ok": True}
+
+    assert "longer than 0.05s" in run(agent.pine_tool(slow, timeout_s=0.05)())["error"]
+
+
+def test_crash_context_timeout_well_under_percept_limit():
+    from mcp_server.tools import crash_context
+
+    assert agent.CRASH_CONTEXT_TIMEOUT_S <= 20
+    assert crash_context.SCRAPE_DEADLINE_S < agent.CRASH_CONTEXT_TIMEOUT_S
+
+
 def test_tool_list_includes_gather_crash_context():
     from livekit.agents.llm import utils
 

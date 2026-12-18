@@ -1,6 +1,6 @@
 # Pine web call page
 
-One page with a **📞 Call Pine** button: it joins LiveKit room `pine-demo` with your mic, plays Pine's voice, can share your screen, and shows live prices and the active incident from the monitor.
+One page with a **📞 Call Pine** button: each call joins a fresh LiveKit room (`pine-<id>`) with your mic, so Pine is always dispatched to a new room, plays Pine's voice, can share your screen, and shows live prices and the active incident from the monitor.
 
 `web/server.py` (Starlette, `127.0.0.1:8200`) mints the join token with `livekit-api`. `LIVEKIT_API_SECRET` and `PINE_TOKEN` stay on the server, and the browser only gets a 30-minute join token. `/crash`, `/reset` and `/status` are proxied to the monitor on `:8100`, so there are no CORS issues.
 

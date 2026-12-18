@@ -21,6 +21,9 @@ DEFAULT_LOSS_THRESHOLD_PCT = 5.0
 MAX_SNIPPET_CHARS = 1800  # keep voice-tool payloads small
 OLOSTEP_URL = "https://api.olostep.com/v1/scrapes"
 SCRAPE_TIMEOUT_S = 35.0
+# Overall budget for all scrapes together. Whatever finished by then is returned and the
+# rest are cancelled. Keep it under the voice agent's CRASH_CONTEXT_TIMEOUT_S (20 s).
+SCRAPE_DEADLINE_S = 17.0
 
 
 class CrashContextError(Exception):
@@ -210,15 +213,26 @@ async def gather_crash_context(
             return {**cached, "source": "cache", "stale": False}
 
     specs = _source_urls(asset, change_24h_pct)
-    results = await asyncio.gather(*(_scrape_one(s) for s in specs), return_exceptions=True)
+    tasks = [asyncio.create_task(_scrape_one(s)) for s in specs]
+    try:
+        _, pending = await asyncio.wait(tasks, timeout=SCRAPE_DEADLINE_S)
+    finally:
+        for task in tasks:  # past the deadline, or the caller cancelled us: stop the stragglers
+            if not task.done():
+                task.cancel()
     sources_out: list[dict[str, Any]] = []
     errors: list[str] = []
-    for spec, result in zip(specs, results):
-        if isinstance(result, Exception):
-            msg = str(result) or type(result).__name__
-            errors.append(f"{spec['label']}: {msg}")
+    timed_out = 0
+    for spec, task in zip(specs, tasks):
+        if task in pending:
+            timed_out += 1
+            errors.append(f"{spec['label']}: no answer within {SCRAPE_DEADLINE_S:g}s")
             continue
-        sources_out.append(result)
+        exc = task.exception()
+        if exc is not None:
+            errors.append(f"{spec['label']}: {str(exc) or type(exc).__name__}")
+            continue
+        sources_out.append(task.result())
 
     if not sources_out:
         cached = _read_cache(cache_key)
@@ -241,6 +255,7 @@ async def gather_crash_context(
         "portfolio_loss_pct": portfolio_loss_pct,
         "sources": sources_out,
         "errors": errors,
+        "partial": timed_out > 0,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "note": (
             "Snippets are scraped public pages (X search + news). "
