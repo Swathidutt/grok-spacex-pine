@@ -1,6 +1,6 @@
 # 04 — Idea Card: Pine 🌲
 
-Source: [`04-winning-project-ideas/templates/idea-template.md`](../04-winning-project-ideas/templates/idea-template.md)
+Source: [`04-winning-project-ideas/templates/idea-template.md`](../../docs/hackathon-guide/04-winning-project-ideas/templates/idea-template.md)
 Scope decision: **Pine-lite** (see [03-problem-scorecard.md](03-problem-scorecard.md))
 
 > **Pine — the pine stays green through crypto winter.**

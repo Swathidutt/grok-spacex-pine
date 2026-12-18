@@ -1,6 +1,6 @@
 # 13 — GitHub Plan for Pine
 
-Source: [`13-github-for-hackathons/`](../13-github-for-hackathons/README.md)
+Source: [`13-github-for-hackathons/`](../../docs/hackathon-guide/13-github-for-hackathons/README.md)
 Rule for tonight: **no application code.** Everything below gets created at 12:00 on Fri 18 Dec.
 
 ---
@@ -147,4 +147,4 @@ WATCHED_ADDRESS=           # read-only public address for the demo portfolio
 Draft: [`PINE-draft.md`](PINE-draft.md). At 17:15–17:30:
 - Copy it to the repo `README.md` (option A) or `PINE.md` (option B, and add a link at the very top of the guide's README).
 - Replace every `TODO`, add 2–3 screenshots plus the backup video link, and check every link in an incognito window (the guide's 10-second test).
-- Run the template's pre-submission checklist ([`readme-template.md`](../13-github-for-hackathons/templates/readme-template.md#readme-checklist-before-submission)).
+- Run the template's pre-submission checklist ([`readme-template.md`](../../docs/hackathon-guide/13-github-for-hackathons/templates/readme-template.md#readme-checklist-before-submission)).
