@@ -42,3 +42,6 @@ mcp_server/cache/
 # CLI tool data (tools/README documents this as gitignored)
 data/
 plan-run.log
+
+# Pine runtime state (active incident)
+.pine_state/
