@@ -59,4 +59,4 @@ The browser joins a fresh LiveKit room. Mazed Percept-1 is the realtime model: i
 
 **Links:**
 - Repo: https://github.com/Swathidutt/grok-spacex-pine
-- Demo video: **TODO** add the backup video link
+- Demo video (backup recording, Git LFS): https://github.com/Swathidutt/grok-spacex-pine/blob/main/recordings/Recording_12_18_2026_5_23_35_PM.mp4 (direct download: https://media.githubusercontent.com/media/Swathidutt/grok-spacex-pine/main/recordings/Recording_12_18_2026_5_23_35_PM.mp4)
