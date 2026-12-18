@@ -74,29 +74,28 @@ The model handles conversation. **It never decides whether something is safe.** 
 
 ```mermaid
 flowchart LR
-    user(["🧑 User<br/>mic + screen share"])
-    web["Demo web page<br/>web/server.py :8200"]
+    browser["Browser<br/>mic and screen share"]
+    web["Demo web page<br/>web/server.py, port 8200"]
     lk["LiveKit Cloud<br/>fresh room per call"]
-    percept["Mazed Percept-1<br/>realtime voice + vision"]
+    percept["Mazed Percept-1<br/>realtime voice and vision"]
     agent["Pine agent<br/>app/agent.py"]
     rules["risk_verdict<br/>deterministic rules"]
-    tools["Tools<br/>get_price · check_token_risk<br/>check_domain · gather_crash_context"]
-    monitor["Monitor<br/>monitor/app.py :8100"]
-    mcp["Pine MCP server<br/>mcp_server :8000"]
-    apis[("CoinGecko · GoPlus · DexScreener<br/>Etherscan · RDAP · Olostep")]
+    tools["Tools<br/>get_price, check_token_risk<br/>check_domain, gather_crash_context"]
+    apis[("CoinGecko, GoPlus, DexScreener<br/>Etherscan, RDAP, Olostep")]
+    monitor["Monitor<br/>monitor/app.py, port 8100"]
+    mcp["Pine MCP server<br/>mcp_server, port 8000"]
 
-    user -->|opens page| web
-    web -->|join token, secret stays server-side| user
-    user -->|audio + video| lk
+    browser -->|"join token"| web
+    browser -->|"audio and video"| lk
     lk <--> percept
-    percept <-->|tool calls| agent
+    percept <-->|"tool calls"| agent
     agent --> tools
     agent --> rules
     tools --> apis
-    web -->|crash, reset, status| monitor
-    monitor -->|prices, crash override| mcp
+    web -->|"crash, reset, status"| monitor
+    monitor -->|"prices, crash override"| mcp
     mcp --> tools
-    monitor -->|incident file: speak first| agent
+    monitor -->|"incident, speak first"| agent
 ```
 
 The agent runs the tools in its own process, so a voice call needs no tunnel. The monitor writes the active incident to `.pine_state/active_incident.json`, and the agent checks it every 2 s.
