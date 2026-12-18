@@ -9,6 +9,8 @@ scripts/record-pine-demo.sh   # record → captions → export
 scripts/demo-down.sh
 ```
 
-Produces `pine-demo.openscreen` then `pine-demo.mp4` (gitignored). Click path: `demo/CLICKTHROUGH.md`.
+Produces `pine-demo.openscreen` then `pine-demo.mp4` (local; OpenScreen projects stay gitignored). Click path: `demo/CLICKTHROUGH.md`.
+
+**Checked-in demo cut:** `Recording_12_18_2026_5_23_35_PM.mp4` (Git LFS).
 
 OpenScreen needs Screen Recording + Accessibility + System Audio; run via the `.app` binary (scripts already prefer it over the brew symlink).
