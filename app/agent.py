@@ -31,6 +31,12 @@ from livekit import rtc  # noqa: E402
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool  # noqa: E402
 from livekit.plugins import mazed  # noqa: E402
 
+from app.opening import (  # noqa: E402
+    demo_brief_prompt,
+    incident_prompt,
+    opening_instructions,
+    opening_speech,
+)
 from mcp_server.tools import crash_context, domain, prices, rules, token_risk  # noqa: E402
 from mcp_server.tracing import tool_input, trace_tool_call  # noqa: E402
 from monitor import incident as incident_state  # noqa: E402
@@ -42,7 +48,8 @@ CRASH_CONTEXT_TIMEOUT_S = 20.0 # backstop; the tool itself returns partial resul
 MAX_RESULT_BYTES = 10_000      # Percept-1 truncates results at ~14 KB
 INCIDENT_POLL_S = 2.0
 VOICE = os.getenv("PINE_VOICE", "sophie")
-AGENT_NAME = os.getenv("PINE_AGENT_NAME", "")  # empty = join every new room automatically
+# Named agent + explicit token dispatch (web/server mint_token). Override with PINE_AGENT_NAME.
+AGENT_NAME = os.getenv("PINE_AGENT_NAME", "pine")
 DEMO_BRIEF_PATH = ROOT / ".pine_state" / "demo_brief.json"
 
 INSTRUCTIONS = """\
@@ -245,32 +252,6 @@ class ScreenShareTrigger:
                 self.handle(publication, participant)
 
 
-def incident_prompt(incident: dict[str, Any]) -> str:
-    asset = incident.get("asset") or "the asset"
-    change = incident.get("change_24h_pct")
-    return (
-        "Speak first: the monitor just detected an incident the user hasn't heard about yet. "
-        f"Incident data: {json.dumps(incident, default=str)}. "
-        f"Call get_price for {asset} to confirm the current price, then call gather_crash_context "
-        f"with asset={asset!r} and change_24h_pct={change!r} so you can quote what X and news are saying. "
-        "Tell the user calmly, in two or three short sentences, what happened, how big the move is, "
-        "and one concrete thing the sources mention — only if gather_crash_context returned snippets. "
-        "If the data says it's a demo simulation or a replay, say so. "
-        "No buy, sell or hold advice. Offer to check anything they're worried about."
-    )
-
-
-def demo_brief_prompt(brief: dict[str, Any]) -> str:
-    return (
-        "Speak first: the demo dashboard just loaded a scenario for this call. "
-        f"Brief: {json.dumps(brief, default=str)}. "
-        "Follow ask_pine. Use tools (get_price, gather_crash_context, check_token_risk, check_domain, "
-        "risk_verdict) as needed. You may quote the brief's sources as demo context, and prefer live "
-        "tool output when it returns. Two or three short calm sentences. "
-        "No buy, sell or hold advice."
-    )
-
-
 def _read_demo_brief() -> dict[str, Any] | None:
     try:
         return json.loads(DEMO_BRIEF_PATH.read_text())
@@ -278,42 +259,68 @@ def _read_demo_brief() -> dict[str, Any] | None:
         return None
 
 
+def _brief_key(brief: dict[str, Any] | None) -> str | None:
+    if not brief:
+        return None
+    return f"{brief.get('scenario_id')}:{brief.get('started_at')}"
+
+
 async def watch_incidents(session: AgentSession, seen: str | None, seen_brief: str | None = None) -> None:
     """Poll monitor incidents and dashboard demo briefs; speak first on each new one."""
     while True:
         await asyncio.sleep(INCIDENT_POLL_S)
+        brief = _read_demo_brief()
+        brief_key = _brief_key(brief)
         current = incident_state.get()
         incident_id = current.get("incident_id") if current else None
-        if incident_id and incident_id != seen:
+
+        # Dashboard brief is the source of truth for demo calls — speak it once per Run.
+        if brief_key and brief_key != seen_brief:
+            seen_brief = brief_key
+            # Market runs also open an incident; mark it seen so we don't double-speak.
+            if brief and brief.get("kind") == "market" and incident_id:
+                seen = incident_id
+            assert brief is not None
+            log.info("demo brief %s: speaking first", brief.get("scenario_id"))
+            try:
+                handle = session.generate_reply(
+                    instructions=demo_brief_prompt(brief), tool_choice="none"
+                )
+                await handle
+            except Exception:  # noqa: BLE001
+                log.exception("couldn't speak about demo brief %s", brief.get("scenario_id"))
+            continue
+
+        if not brief:
+            seen_brief = None
+
+        if incident_id and incident_id != seen and current is not None:
             seen = incident_id
             log.info("new incident %s: speaking first", incident_id)
             try:
-                await session.generate_reply(instructions=incident_prompt(current))
+                handle = session.generate_reply(
+                    instructions=incident_prompt(current), tool_choice="none"
+                )
+                await handle
             except Exception:  # noqa: BLE001
                 log.exception("couldn't speak about incident %s", incident_id)
         elif not incident_id:
             seen = None
 
-        brief = _read_demo_brief()
-        brief_key = None
-        if brief:
-            brief_key = f"{brief.get('scenario_id')}:{brief.get('started_at')}"
-        if brief_key and brief_key != seen_brief:
-            # Market scenarios already create an incident — don't double-speak.
-            if brief.get("kind") == "market" and incident_id:
-                seen_brief = brief_key
-                continue
-            seen_brief = brief_key
-            log.info("demo brief %s: speaking first", brief.get("scenario_id"))
-            try:
-                await session.generate_reply(instructions=demo_brief_prompt(brief))
-            except Exception:  # noqa: BLE001
-                log.exception("couldn't speak about demo brief %s", brief.get("scenario_id"))
-        elif not brief:
-            seen_brief = None
+
+server = AgentServer(num_idle_processes=1)
 
 
-server = AgentServer()
+async def _speak_opening(session: AgentSession, brief: dict[str, Any] | None, active: dict[str, Any] | None) -> None:
+    """Force the scenario report before the user has to ask. Mazed ignores say(); use generate_reply."""
+    speech = opening_speech(brief, active)
+    log.info("opening speech (%d chars): %s", len(speech), speech[:180])
+    handle = session.generate_reply(
+        user_input="Give the situation report for this call now.",
+        instructions=opening_instructions(brief, active),
+        tool_choice="none",
+    )
+    await handle
 
 
 @server.rtc_session(agent_name=AGENT_NAME)
@@ -321,22 +328,28 @@ async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     session = AgentSession(llm=mazed.realtime.RealtimeModel(voice=VOICE))
     await session.start(agent=PineAgent(), room=ctx.room)
+    # Percept connects just after start; a brief pause avoids a silent/failed first reply.
+    await asyncio.sleep(0.4)
 
     active = incident_state.get()
     brief = _read_demo_brief()
-    brief_key = f"{brief.get('scenario_id')}:{brief.get('started_at')}" if brief else None
-    if active and active.get("incident_id"):
-        await session.generate_reply(instructions=incident_prompt(active))
-    elif brief and brief.get("kind") != "market":
-        await session.generate_reply(instructions=demo_brief_prompt(brief))
-    else:
-        await session.generate_reply(
-            instructions="Greet the user in one short sentence as Pine, and say you can check tokens, "
-            "links and price moves, or look at their screen if they share it."
-        )
-    watcher = asyncio.create_task(
-        watch_incidents(session, active.get("incident_id") if active else None, brief_key)
+    brief_key = _brief_key(brief)
+    log.info(
+        "call open: brief=%s incident=%s",
+        brief.get("scenario_id") if brief else None,
+        active.get("incident_id") if active else None,
     )
+    try:
+        await _speak_opening(session, brief, active)
+    except Exception:  # noqa: BLE001
+        log.exception("opening report failed")
+    # Don't re-announce whatever the opening already covered.
+    seen_incident: str | None = None
+    if brief and brief.get("kind") == "market" and active and active.get("incident_id"):
+        seen_incident = active["incident_id"]
+    elif not brief and active and active.get("incident_id"):
+        seen_incident = active["incident_id"]
+    watcher = asyncio.create_task(watch_incidents(session, seen_incident, brief_key))
     ScreenShareTrigger(lambda _sid: session.update_agent(ScamShieldAgent())).attach(ctx.room)
     ctx.add_shutdown_callback(lambda: _cancel(watcher))
 

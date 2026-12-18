@@ -18,8 +18,32 @@
     --pine-deep: #143d2e;
     --warn: #8a5a12;
     --danger: #8f2f2f;
-    --panel: rgba(255, 255, 255, 0.42);
-    --panel-strong: rgba(255, 255, 255, 0.62);
+    --panel: rgba(255, 255, 255, 0.48);
+    --panel-strong: rgba(255, 255, 255, 0.68);
+    --bg1: #c5d5cb;
+    --bg2: #d7e0d4;
+    --bg3: #edf2ee;
+    --bg4: #d8e2db;
+    --on-pine: #f4faf6;
+    --rail: 280px;
+    --gap: 20px;
+  }
+  html.dark {
+    --paper: #101612;
+    --ink: #e2ebe4;
+    --muted: #8fa398;
+    --line: #2c3b33;
+    --pine: #3d9a72;
+    --pine-deep: #b7dcc9;
+    --warn: #d4a24a;
+    --danger: #e07070;
+    --panel: rgba(18, 28, 22, 0.78);
+    --panel-strong: rgba(28, 40, 33, 0.9);
+    --bg1: #1a2a22;
+    --bg2: #152019;
+    --bg3: #0e1411;
+    --bg4: #101612;
+    --on-pine: #06140e;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; }
@@ -27,64 +51,140 @@
     color: var(--ink);
     font: 15px/1.5 "IBM Plex Sans", system-ui, sans-serif;
     background:
-      radial-gradient(900px 480px at 12% -8%, #c5d5cb 0%, transparent 55%),
-      radial-gradient(700px 420px at 100% 0%, #d7e0d4 0%, transparent 50%),
-      linear-gradient(180deg, #edf2ee 0%, var(--paper) 42%, #d8e2db 100%);
+      radial-gradient(900px 480px at 12% -8%, var(--bg1) 0%, transparent 55%),
+      radial-gradient(700px 420px at 100% 0%, var(--bg2) 0%, transparent 50%),
+      linear-gradient(180deg, var(--bg3) 0%, var(--paper) 42%, var(--bg4) 100%);
+    transition: background 0.35s ease, color 0.25s ease;
   }
   body::before {
     content: "";
-    position: fixed; inset: 0; pointer-events: none; opacity: 0.045;
+    position: fixed; inset: 0; pointer-events: none; opacity: 0.04;
     background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  .wrap { position: relative; max-width: 1120px; margin: 0 auto; padding: 36px 24px 48px; }
+
+  .wrap {
+    position: relative;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 40px 28px 56px;
+  }
+
+  .top {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 16px;
+    margin-bottom: 12px;
+    animation: rise 0.55s ease both;
+  }
   .brand {
     font-family: Fraunces, Georgia, serif;
     font-weight: 700;
-    font-size: clamp(48px, 9vw, 84px);
-    line-height: 0.95;
+    font-size: clamp(52px, 8vw, 88px);
+    line-height: 0.92;
     letter-spacing: -0.03em;
     color: var(--pine-deep);
-    margin: 0 0 10px;
+    margin: 0;
   }
-  .lede { max-width: 34rem; color: var(--muted); font-size: 1.05rem; margin: 0 0 28px; }
+  .theme-btn {
+    font: inherit; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel-strong); color: var(--ink);
+    padding: 10px 14px; border-radius: 2px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .theme-btn:hover { border-color: var(--pine); transform: translateY(-1px); }
+
+  .lede {
+    max-width: 36rem;
+    color: var(--muted);
+    font-size: 1.05rem;
+    margin: 0 0 32px;
+    animation: rise 0.55s ease 0.06s both;
+  }
+
+  /* Symmetrical shell: equal rails + center stage */
   .shell {
     display: grid;
-    grid-template-columns: 280px 1fr 320px;
-    gap: 18px;
-    align-items: start;
+    grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail);
+    gap: var(--gap);
+    align-items: stretch;
+    min-height: 640px;
+    animation: rise 0.6s ease 0.12s both;
   }
-  @media (max-width: 980px) {
+  @media (max-width: 1040px) {
+    .shell {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto auto;
+    }
+    .col-center { grid-column: 1 / -1; order: -1; }
+  }
+  @media (max-width: 720px) {
     .shell { grid-template-columns: 1fr; }
+    .col-center { grid-column: auto; order: 0; }
   }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    min-height: 0;
+  }
+  .col > .panel { flex: 1; min-height: 0; }
+
   .panel {
+    display: flex;
+    flex-direction: column;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 2px;
-    padding: 16px 16px 14px;
-    backdrop-filter: blur(6px);
+    padding: 18px;
+    backdrop-filter: blur(8px);
+    transition: border-color 0.25s ease, background 0.25s ease;
   }
-  .panel h2 {
-    margin: 0 0 12px;
+  .panel > h2 {
+    margin: 0 0 14px;
     font-family: Fraunces, Georgia, serif;
-    font-size: 1.15rem;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--pine-deep);
+    letter-spacing: -0.01em;
   }
-  .phone-row { display: grid; gap: 6px; margin-bottom: 14px; }
-  .phone-row label { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .panel-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .phone-row { display: grid; gap: 6px; margin-bottom: 12px; }
+  .phone-row label {
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
   .phone-row input {
     width: 100%; border: 1px solid var(--line); background: var(--panel-strong);
     border-radius: 2px; padding: 10px 12px; font: inherit; color: var(--ink);
   }
-  .scenarios { display: grid; gap: 6px; max-height: 540px; overflow: auto; padding-right: 2px; }
+
+  .scenarios {
+    display: grid; gap: 4px;
+    flex: 1; min-height: 180px; max-height: 420px;
+    overflow: auto; padding-right: 2px;
+  }
   .scenario {
     text-align: left; width: 100%; cursor: pointer;
-    border: 1px solid transparent; border-bottom-color: var(--line);
+    border: 1px solid transparent;
+    border-bottom-color: var(--line);
     background: transparent; color: var(--ink); font: inherit;
     padding: 10px 8px; border-radius: 2px;
+    transition: background 0.15s ease, border-color 0.15s ease;
   }
   .scenario:hover { background: rgba(31, 92, 69, 0.06); }
-  .scenario.active { border-color: var(--pine); background: rgba(31, 92, 69, 0.1); }
+  html.dark .scenario:hover { background: rgba(61, 154, 114, 0.12); }
+  .scenario.active {
+    border-color: var(--pine);
+    background: rgba(31, 92, 69, 0.1);
+  }
+  html.dark .scenario.active { background: rgba(61, 154, 114, 0.18); }
   .scenario .t { display: block; font-weight: 600; }
   .scenario .b { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
   .kind {
@@ -92,54 +192,93 @@
     text-transform: uppercase; color: var(--pine-deep); border: 1px solid var(--line);
     padding: 2px 6px; border-radius: 2px;
   }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
+
+  .actions {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-top: 14px; padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
   button.action {
     font: inherit; font-weight: 600; cursor: pointer;
-    border: 1px solid var(--pine); background: var(--pine); color: #f4faf6;
+    border: 1px solid var(--pine); background: var(--pine); color: var(--on-pine);
     padding: 10px 14px; border-radius: 2px;
+    transition: opacity 0.15s ease, transform 0.15s ease;
   }
+  button.action:hover:not(:disabled) { transform: translateY(-1px); }
   button.action.secondary { background: transparent; color: var(--pine-deep); }
   button.action.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
-  button.action:disabled { opacity: 0.4; cursor: not-allowed; }
-  .status-line { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-height: 1.2em; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8a9a90; }
+  button.action:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .status-line {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--muted); font-size: 13px; min-height: 1.2em; margin-top: 10px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8a9a90; flex-shrink: 0; }
   .dot.live { background: var(--pine); box-shadow: 0 0 0 3px rgba(31,92,69,.18); }
   .dot.connecting { background: var(--warn); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   .err { color: var(--warn); font-size: 13px; min-height: 1.2em; margin-top: 6px; }
 
-  .stage-title { font-family: Fraunces, Georgia, serif; font-size: 1.35rem; margin: 0 0 4px; }
-  .stage-blurb { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
-  .holdings { display: grid; gap: 8px; margin-bottom: 14px; }
-  .holding {
-    display: grid; grid-template-columns: 1fr auto; gap: 4px;
-    padding: 10px 0; border-bottom: 1px solid var(--line);
+  #stage { flex: 1; }
+  .stage-title {
+    font-family: Fraunces, Georgia, serif;
+    font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+    margin: 0 0 6px;
+    letter-spacing: -0.02em;
   }
+  .stage-blurb { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .holdings { display: grid; gap: 0; margin-bottom: 16px; }
+  .holding {
+    display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: baseline;
+    padding: 12px 0; border-bottom: 1px solid var(--line);
+  }
+  .holding:first-child { border-top: 1px solid var(--line); }
   .holding .a { font-weight: 600; }
   .holding .m { color: var(--muted); font-size: 13px; }
   .sit {
     border-left: 3px solid var(--pine);
-    padding: 8px 0 8px 12px; margin: 0 0 14px; color: var(--ink);
+    padding: 10px 0 10px 14px; margin: 0 0 16px; color: var(--ink);
+    font-weight: 500;
   }
   .sit.danger { border-color: var(--danger); }
   .sit.warn { border-color: var(--warn); }
   .sources { display: grid; gap: 10px; }
   .source {
-    padding: 10px 12px; background: var(--panel-strong);
+    padding: 12px 14px; background: var(--panel-strong);
     border: 1px solid var(--line); border-radius: 2px;
   }
-  .source .meta { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .source .meta {
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 4px;
+  }
   .source .snip { font-size: 13.5px; }
 
+  .prices {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--gap);
+    margin-bottom: 8px;
+  }
+  .price { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .price .sym {
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+  .price .val { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chg.up { color: var(--pine); } .chg.down { color: var(--danger); }
+  .incident { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .incident.active { color: var(--danger); font-weight: 500; }
+
   .transcript {
-    margin-top: 8px; min-height: 360px; max-height: 520px; overflow-y: auto;
-    padding: 4px 2px 8px;
+    flex: 1; min-height: 160px; max-height: 280px; overflow-y: auto;
+    padding: 4px 2px 8px; margin-top: 4px;
   }
   .transcript:empty::before {
-    content: "Live transcript appears here once the call starts.";
-    color: var(--muted); font-size: 14px;
+    content: "Transcript appears when the call starts.";
+    color: var(--muted); font-size: 13.5px;
   }
-  .line { margin: 0 0 12px; }
+  .line { margin: 0 0 10px; }
   .line .who {
     font-size: 11px; font-weight: 600; letter-spacing: 0.07em;
     text-transform: uppercase; margin-right: 6px;
@@ -148,17 +287,36 @@
   .line.user .who { color: var(--muted); }
   .line.interim { opacity: 0.65; }
 
-  .prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-  .price { padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .price .sym { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  .price .val { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .chg.up { color: var(--pine); } .chg.down { color: var(--danger); }
-  .incident { font-size: 13px; color: var(--muted); }
-  .incident.active { color: var(--danger); }
+  .history-list {
+    display: grid; gap: 8px;
+    flex: 1; min-height: 120px; max-height: 260px; overflow: auto;
+  }
+  .history-list:empty::before {
+    content: "Ended calls collect here.";
+    color: var(--muted); font-size: 13.5px;
+  }
+  .hist {
+    text-align: left; width: 100%; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel-strong);
+    color: var(--ink); font: inherit; padding: 10px 12px; border-radius: 2px;
+    transition: border-color 0.15s ease;
+  }
+  .hist:hover, .hist.open { border-color: var(--pine); }
+  .hist .when {
+    font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
+  }
+  .hist .title { display: block; font-weight: 600; margin-top: 2px; }
+  .hist .meta { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .hist-detail {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
+    max-height: 160px; overflow: auto; font-size: 13px;
+  }
+  .hist-detail .line { margin-bottom: 8px; }
 
   footer.note {
-    margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line);
-    color: var(--muted); font-size: 13px; max-width: 46rem;
+    margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 13px; max-width: 40rem;
+    animation: rise 0.55s ease 0.2s both;
   }
   footer.note strong { color: var(--pine-deep); font-weight: 600; }
   .demo-link { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
@@ -167,49 +325,73 @@
 </head>
 <body>
 <div class="wrap">
-  <h1 class="brand">Pine</h1>
+  <div class="top">
+    <h1 class="brand">Pine</h1>
+    <button type="button" class="theme-btn" id="theme" aria-pressed="false">Dark mode</button>
+  </div>
   <p class="demo-link"><a href="/demo-scam" target="_blank" rel="noopener noreferrer">🛡️ Scam Shield demo</a> <span>opens a fake airdrop page; share that tab on the call and Pine checks it</span></p>
-  <p class="lede">Pick a scenario. Pine opens a call, walks the portfolio situation, and quotes what markets and social feeds are saying — without telling anyone to buy or sell.</p>
+  <p class="lede">Pick a scenario. Pine opens the call and explains what moved in the portfolio — calmly, with sources, and without buy or sell advice.</p>
 
   <div class="shell">
-    <aside class="panel">
-      <h2>Scenarios</h2>
-      <div class="phone-row">
-        <label for="phone">Notify number (demo)</label>
-        <input id="phone" type="tel" placeholder="+43 …" autocomplete="tel">
-      </div>
-      <div id="scenarios" class="scenarios"></div>
-      <div class="actions">
-        <button id="run" class="action" disabled>Run &amp; call</button>
-        <button id="reset" class="action secondary">Reset</button>
-      </div>
-      <p class="err" id="sideErr"></p>
-    </aside>
+    <div class="col col-left">
+      <aside class="panel">
+        <h2>Scenarios</h2>
+        <div class="panel-body">
+          <div class="phone-row">
+            <label for="phone">Notify number (demo)</label>
+            <input id="phone" type="tel" placeholder="+43 …" autocomplete="tel">
+          </div>
+          <div id="scenarios" class="scenarios"></div>
+          <div class="actions">
+            <button id="run" class="action" disabled>Run &amp; call</button>
+            <button id="reset" class="action secondary">Reset</button>
+          </div>
+          <p class="err" id="sideErr"></p>
+        </div>
+      </aside>
+    </div>
 
-    <section class="panel">
-      <h2>Situation</h2>
-      <div id="stage">
-        <p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the synthetic brief Pine will use on the call.</p>
-      </div>
-      <div class="actions">
-        <button id="hangup" class="action danger" disabled>End call</button>
-        <button id="share" class="action secondary" disabled>Share screen</button>
-      </div>
-      <div class="status-line"><span id="dot" class="dot"></span><span id="callStatus">Idle</span></div>
-      <p class="err" id="callErr"></p>
-      <div id="audio" hidden></div>
-    </section>
+    <div class="col col-center">
+      <section class="panel">
+        <h2>Situation</h2>
+        <div class="panel-body">
+          <div id="stage">
+            <p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the brief Pine will use on the call.</p>
+          </div>
+          <div class="actions">
+            <button id="hangup" class="action danger" disabled>End call</button>
+            <button id="share" class="action secondary" disabled>Share screen</button>
+          </div>
+          <div class="status-line"><span id="dot" class="dot"></span><span id="callStatus">Idle</span></div>
+          <p class="err" id="callErr"></p>
+          <div id="audio" hidden></div>
+        </div>
+      </section>
+    </div>
 
-    <aside class="panel">
-      <h2>Live call</h2>
-      <div id="prices" class="prices"></div>
-      <div id="incident" class="incident">No active monitor incident.</div>
-      <div id="transcript" class="transcript" aria-live="polite"></div>
-    </aside>
+    <div class="col col-right">
+      <aside class="panel">
+        <h2>Live call</h2>
+        <div class="panel-body">
+          <div id="prices" class="prices"></div>
+          <div id="incident" class="incident">No active monitor incident.</div>
+          <div id="transcript" class="transcript" aria-live="polite"></div>
+        </div>
+      </aside>
+      <aside class="panel">
+        <h2>Call history</h2>
+        <div class="panel-body">
+          <div id="history" class="history-list"></div>
+          <div class="actions">
+            <button type="button" id="clearHistory" class="action secondary">Clear history</button>
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 
   <footer class="note">
-    <strong>Demo surface.</strong> Full voice and video calling (including outbound phone) is possible with Mazed — this page is the staged demo: scenario triggers, portfolio context, X/news justification, and a live transcript in the browser.
+    <strong>Demo surface.</strong> Full voice and video calling (including outbound phone) is possible with Mazed — this page stages the demo: scenario triggers, portfolio context, X/news justification, and a live transcript.
     Read-only by design. Pine never asks for seed phrases or private keys.
   </footer>
 </div>
@@ -218,14 +400,107 @@
 const LK = window.LivekitClient;
 const $ = (id) => document.getElementById(id);
 const phoneKey = "pine.demo.phone";
+const themeKey = "pine.demo.theme";
+const historyKey = "pine.demo.callHistory";
+const HISTORY_MAX = 40;
 
 let room = null;
 let scenarios = [];
 let selected = null;
 let brief = null;
+let callStartedAt = null;
+let callLines = [];
+let historyOpenId = null;
 
 $("phone").value = localStorage.getItem(phoneKey) || "";
 $("phone").addEventListener("change", () => localStorage.setItem(phoneKey, $("phone").value.trim()));
+
+function applyTheme(mode) {
+  const dark = mode === "dark";
+  document.documentElement.classList.toggle("dark", dark);
+  $("theme").textContent = dark ? "Light mode" : "Dark mode";
+  $("theme").setAttribute("aria-pressed", dark ? "true" : "false");
+  localStorage.setItem(themeKey, dark ? "dark" : "light");
+}
+applyTheme(localStorage.getItem(themeKey) === "dark" ? "dark" : "light");
+$("theme").onclick = () => applyTheme(document.documentElement.classList.contains("dark") ? "light" : "dark");
+
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(historyKey) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveHistory(list) {
+  localStorage.setItem(historyKey, JSON.stringify(list.slice(0, HISTORY_MAX)));
+}
+
+function renderHistory() {
+  const box = $("history");
+  box.innerHTML = "";
+  const list = loadHistory();
+  list.forEach((h) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "hist" + (historyOpenId === h.id ? " open" : "");
+    btn.innerHTML = '<span class="when"></span><span class="title"></span><span class="meta"></span>';
+    const when = new Date(h.endedAt || h.startedAt);
+    btn.querySelector(".when").textContent = when.toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    });
+    btn.querySelector(".title").textContent = h.title || h.scenarioId || "Call";
+    const n = (h.lines || []).length;
+    btn.querySelector(".meta").textContent = n ? n + " lines · " + (h.incident || "no incident") : "No transcript captured";
+    if (historyOpenId === h.id && h.lines && h.lines.length) {
+      const detail = document.createElement("div");
+      detail.className = "hist-detail";
+      h.lines.forEach((ln) => {
+        const p = document.createElement("p");
+        p.className = "line " + (ln.who === "agent" ? "agent" : "user");
+        p.innerHTML = '<span class="who"></span><span class="txt"></span>';
+        p.querySelector(".who").textContent = ln.who === "agent" ? "Pine" : "You";
+        p.querySelector(".txt").textContent = ln.text;
+        detail.appendChild(p);
+      });
+      btn.appendChild(detail);
+    }
+    btn.onclick = () => {
+      historyOpenId = historyOpenId === h.id ? null : h.id;
+      renderHistory();
+    };
+    box.appendChild(btn);
+  });
+}
+
+function archiveCurrentCall() {
+  if (!callStartedAt && !callLines.length) return;
+  const inc = $("incident").textContent || "";
+  const entry = {
+    id: "call-" + Date.now().toString(36),
+    scenarioId: selected || (brief && brief.id) || null,
+    title: (brief && brief.title) || (scenarios.find((s) => s.id === selected) || {}).title || "Call",
+    startedAt: callStartedAt || new Date().toISOString(),
+    endedAt: new Date().toISOString(),
+    incident: /No active/.test(inc) ? null : inc,
+    lines: callLines.slice(),
+  };
+  if (!entry.lines.length && !entry.scenarioId) return;
+  const list = loadHistory();
+  list.unshift(entry);
+  saveHistory(list);
+  callStartedAt = null;
+  callLines = [];
+  renderHistory();
+}
+
+$("clearHistory").onclick = () => {
+  localStorage.removeItem(historyKey);
+  historyOpenId = null;
+  renderHistory();
+};
 
 function setCall(state, text) {
   $("dot").className = "dot " + (state === "connecting" ? "connecting" : state === "live" || state === "joined" ? "live" : "");
@@ -283,7 +558,8 @@ function renderBrief(data) {
 
   const blurb = document.createElement("p");
   blurb.className = "stage-blurb";
-  blurb.textContent = data.ask_pine || "";
+  const meta = scenarios.find((s) => s.id === data.id);
+  blurb.textContent = data.blurb || meta?.blurb || "";
   stage.appendChild(blurb);
 
   const holdings = document.createElement("div");
@@ -338,6 +614,19 @@ function showSegment(id, who, text, final) {
   el.querySelector(".who").textContent = who === "agent" ? "Pine" : "You";
   el.querySelector(".txt").textContent = text;
   $("transcript").scrollTop = $("transcript").scrollHeight;
+  if (final && text && text.trim()) {
+    const last = callLines[callLines.length - 1];
+    if (last && last.id === id) last.text = text.trim();
+    else callLines.push({ id, who, text: text.trim() });
+  }
+}
+
+async function showOpeningReport() {
+  try {
+    const resp = await fetch("/opening");
+    const data = await resp.json();
+    if (resp.ok && data.text) showSegment("opening-report", "agent", data.text, true);
+  } catch (_) {}
 }
 
 function registerTranscripts(r) {
@@ -369,6 +658,11 @@ function isAgent(p) {
 async function startCall() {
   $("callErr").textContent = "";
   if (!LK) { $("callErr").textContent = "LiveKit client failed to load."; return; }
+  archiveCurrentCall();
+  $("transcript").innerHTML = "";
+  segments.clear();
+  callLines = [];
+  callStartedAt = new Date().toISOString();
   setCall("connecting", "Connecting…");
   try {
     const resp = await fetch("/token", { method: "POST" });
@@ -396,6 +690,7 @@ async function startCall() {
     await room.connect(data.url, data.token);
     await room.startAudio();
     await room.localParticipant.setMicrophoneEnabled(true);
+    await showOpeningReport();
     if (room.remoteParticipants.size) setCall("joined", "Pine joined");
     else setCall("live", "Connected — waiting for Pine…");
   } catch (e) {
@@ -407,6 +702,7 @@ async function startCall() {
 }
 
 function ended() {
+  archiveCurrentCall();
   room = null;
   $("audio").innerHTML = "";
   shareOff();
@@ -462,7 +758,7 @@ async function resetAll() {
   brief = null;
   selected = null;
   renderScenarios(scenarios);
-  $("stage").innerHTML = '<p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the synthetic brief Pine will use on the call.</p>';
+  $("stage").innerHTML = '<p class="stage-blurb">Select a scenario on the left to load Lena’s portfolio and the brief Pine will use on the call.</p>';
   $("run").disabled = true;
   poll();
 }
@@ -512,6 +808,7 @@ async function boot() {
   } catch (e) {
     $("sideErr").textContent = "Could not load scenarios: " + (e.message || e);
   }
+  renderHistory();
   poll();
   setInterval(poll, 2000);
 }
