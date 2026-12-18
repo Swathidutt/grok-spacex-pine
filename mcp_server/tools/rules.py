@@ -1,4 +1,4 @@
-"""Deterministic risk rules: check_token_risk facts in, SAFE / CAUTION / DANGER out.
+"""Deterministic risk rules: check_token_risk or check_domain facts in, SAFE / CAUTION / DANGER out.
 
 Pure function: no network, no LLM, same facts -> same verdict and reasons.
 Each reason is "RULE_NAME: plain text". Any DANGER rule wins over CAUTION.
@@ -15,9 +15,11 @@ TAX_CAUTION_PCT = 10.0
 LIQUIDITY_DANGER_USD = 10_000
 LIQUIDITY_CAUTION_USD = 50_000
 NEW_PAIR_DAYS = 7
+NEW_DOMAIN_DAYS = 30
 
 SAFE, CAUTION, DANGER = "SAFE", "CAUTION", "DANGER"
 SOURCES = ("goplus", "dexscreener", "etherscan")
+DOMAIN_SOURCES = ("rdap", "goplus")
 
 # Issuer-native USDT/USDC (bridged copies such as USDC.e are not listed).
 # Key: (chain name as check_token_risk returns it, lowercase address).
@@ -44,14 +46,14 @@ CENTRALLY_ISSUED_REASON = "CENTRALLY_ISSUED: issuer can freeze or change balance
 Finding = tuple[str, str, str]  # (level, RULE_NAME, text)
 
 
-def _missing_sources(facts: dict[str, Any]) -> list[str]:
+def _missing_sources(facts: dict[str, Any], expected: tuple[str, ...] = SOURCES) -> list[str]:
     if facts.get("ok") is False:
-        return list(SOURCES)
+        return list(expected)
     if isinstance(facts.get("missing_sources"), list):
-        return [s for s in SOURCES if s in facts["missing_sources"]]
+        return [s for s in expected if s in facts["missing_sources"]]
     if isinstance(facts.get("sources"), list):
-        return [s for s in SOURCES if s not in facts["sources"]]
-    return list(SOURCES)
+        return [s for s in expected if s not in facts["sources"]]
+    return list(expected)
 
 
 def _num(facts: dict[str, Any], key: str) -> float | None:
@@ -113,16 +115,28 @@ def is_centrally_issued(facts: dict[str, Any]) -> bool:
     return key in CENTRALLY_ISSUED
 
 
-def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
-    """Return {"ok": True, "verdict": SAFE|CAUTION|DANGER, "reasons": ["RULE: text", ...]}."""
-    if not isinstance(facts, dict):
-        facts = {}
-    findings = _findings(facts, _missing_sources(facts))
+def is_domain_facts(facts: dict[str, Any]) -> bool:
+    """check_domain output has a domain/url and no token address."""
+    return "address" not in facts and ("domain" in facts or "url" in facts)
 
-    if is_centrally_issued(facts) and any(rule in OWNER_CONTROL_RULES for _, rule, _ in findings):
-        findings = [f for f in findings if f[1] not in OWNER_CONTROL_RULES]
-        findings.append((CAUTION, "CENTRALLY_ISSUED", ""))
 
+def _domain_findings(facts: dict[str, Any]) -> list[Finding]:
+    out: list[Finding] = []
+    if facts.get("on_phishing_list") is True:
+        out.append((DANGER, "PHISHING_SITE", "this site is on GoPlus's phishing list"))
+    if facts.get("lookalike_of") and not facts.get("is_official"):
+        out.append((DANGER, "BRAND_LOOKALIKE", f"looks like {facts['lookalike_of']} but isn't the official site"))
+    age = _num(facts, "domain_age_days")
+    if age is not None and age < NEW_DOMAIN_DAYS:
+        out.append((CAUTION, "NEW_DOMAIN", f"domain was registered only {age:g} days ago"))
+    if facts.get("is_punycode") is True:
+        out.append((CAUTION, "PUNYCODE", "domain uses non-Latin characters that can imitate other letters"))
+    for src in _missing_sources(facts, DOMAIN_SOURCES):
+        out.append((CAUTION, "DATA_MISSING", f"couldn't get {src} data, so this can't be called safe"))
+    return out
+
+
+def _verdict(findings: list[Finding]) -> dict[str, Any]:
     dangers = [f for f in findings if f[0] == DANGER]
     cautions = [f for f in findings if f[0] == CAUTION]
     verdict = DANGER if dangers else CAUTION if cautions else SAFE
@@ -131,3 +145,20 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
         for _, rule, text in dangers + cautions
     ]
     return {"ok": True, "verdict": verdict, "reasons": reasons}
+
+
+def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
+    """Return {"ok": True, "verdict": SAFE|CAUTION|DANGER, "reasons": ["RULE: text", ...]}.
+
+    Accepts check_token_risk or check_domain output.
+    """
+    if not isinstance(facts, dict):
+        facts = {}
+    if is_domain_facts(facts):
+        return _verdict(_domain_findings(facts))
+    findings = _findings(facts, _missing_sources(facts))
+
+    if is_centrally_issued(facts) and any(rule in OWNER_CONTROL_RULES for _, rule, _ in findings):
+        findings = [f for f in findings if f[1] not in OWNER_CONTROL_RULES]
+        findings.append((CAUTION, "CENTRALLY_ISSUED", ""))
+    return _verdict(findings)
