@@ -12,6 +12,7 @@ def _env(name: str, default: str = "") -> str:
 
 
 COINGECKO_API_KEY = _env("COINGECKO_API_KEY")
+ETHERSCAN_API_KEY = _env("ETHERSCAN_API_KEY")
 COINGECKO_API_PLAN = _env("COINGECKO_API_PLAN", "demo").lower()
 DEMO_MODE = _env("DEMO_MODE", "live").lower()
 PINE_TOKEN = _env("PINE_TOKEN")
