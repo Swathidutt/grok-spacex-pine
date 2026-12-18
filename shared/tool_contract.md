@@ -9,7 +9,7 @@ Agreed shapes for Mazed/Grok ↔ FastMCP. Change only after the team agrees.
 - Facts only — never buy / hold / sell advice.
 - `risk_verdict` is deterministic rules only (no LLM).
 
-**Owners:** Dhanish = `get_price` (done). Swathi = the five tools below. Musthaq wires Mazed to the MCP URL. Rohith = monitor + tunnel + Langfuse.
+**Owners:** Dhanish = `get_price` (done). Swathi = the five tools below (`check_token_risk`, `risk_verdict` done). Musthaq wires Mazed to the MCP URL. Rohith = monitor + tunnel + Langfuse.
 
 ---
 
@@ -115,28 +115,57 @@ Read-only public address only. No keys.
 
 ---
 
-### `check_token_risk`
+### `check_token_risk` — DONE (Swathi)
 
-**In:** `address` (token contract), optional `chain` (default `"ethereum"`).
+GoPlus + DexScreener (`token-pairs/v1`) + Etherscan V2, called in parallel. Facts only, no verdict. Answers cached 60 s.
 
-**Out (sketch):** GoPlus + DexScreener + Etherscan facts:
+**In:** `address` (token contract `0x…`), optional `chain` (default `"ethereum"`): `ethereum`, `bsc`, `polygon`, `base`, `arbitrum`, `optimism`, `avalanche`, by name or chain id (`"1"`, `"8453"`, …).
+
+**Out:**
 ```json
 {
   "ok": true,
   "address": "0x…",
   "chain": "ethereum",
+  "token_name": "Frosty", "token_symbol": "FROST",
   "honeypot": true,
+  "cannot_sell_all": false,
+  "owner_can_reclaim": false,
+  "owner_can_change_balance": false,
+  "hidden_owner": false,
   "owner_can_mint": true,
+  "transfers_pausable": false,
+  "tax_changeable": true,
   "buy_tax_pct": 0,
   "sell_tax_pct": 99,
+  "is_proxy": false,
+  "goplus_open_source": false,
+  "goplus_trust_list": null,
+  "holder_count": 42,
+  "raw_flags": ["is_honeypot", "is_mintable", "slippage_modifiable"],
+  "pairs_found": 2,
   "liquidity_usd": 4200.0,
+  "pair_age_days": 3.0,
+  "main_dex": "uniswap",
   "contract_verified": false,
+  "contract_name": null,
   "sources": ["goplus", "dexscreener", "etherscan"],
-  "raw_flags": []
+  "missing_sources": [],
+  "errors": {},
+  "source": "goplus+dexscreener+etherscan",
+  "fetched_at": "2026-12-18T12:40:00+00:00"
 }
 ```
 
-Facts only — no verdict here (use `risk_verdict`).
+| Field | Notes |
+|---|---|
+| Flags | `true` / `false`, or `null` when GoPlus didn't report it |
+| `*_tax_pct` | Percent (99 = 99 %) |
+| `liquidity_usd`, `pair_age_days` | From the most liquid pool |
+| `raw_flags` | Every GoPlus risk flag set to `"1"` |
+| `missing_sources` / `errors` | A source that failed is listed here and its fields are left out; the others are still returned |
+| All sources failed | `{"ok": false, "error": "all data sources failed", "errors": {…}, "missing_sources": [...]}` |
+| Bad input | `{"ok": false, "error": "...", "address": …, "chain": …}` |
 
 ---
 
@@ -182,27 +211,31 @@ Gathers facts for the voice script; still no buy/sell language.
 
 ---
 
-### `risk_verdict`
+### `risk_verdict` — DONE (Swathi)
 
-**In:** structured flags from `check_token_risk` / `check_domain` / price (or a single `signals` object). Pure function in `rules.py` — no network, no LLM.
+**In:** `facts` = the whole `check_token_risk` output, unchanged. Pure function in `mcp_server/tools/rules.py`: no network, no LLM.
 
-**Out (locked shape):**
+**Out:**
 ```json
 {
   "ok": true,
   "verdict": "DANGER",
   "reasons": [
-    "honeypot: cannot sell",
-    "owner can mint",
-    "domain registered 4 days ago"
+    "HONEYPOT: flagged as a honeypot: you may be able to buy but not sell",
+    "HIGH_SELL_TAX: sell tax is 99%",
+    "MINTABLE: new tokens can be minted, diluting holders"
   ]
 }
 ```
 
-| `verdict` | Example rule triggers (from plan) |
+Each reason is `RULE_NAME: plain text`; DANGER reasons come first. `SAFE` has `reasons: []`.
+
+| `verdict` | Rules (thresholds are constants at the top of `rules.py`) |
 |---|---|
-| `DANGER` | honeypot; owner can mint |
-| `CAUTION` | liquidity &lt; $10k; domain age &lt; 30 days |
-| `SAFE` | no danger/caution flags |
+| `DANGER` | `HONEYPOT`, `CANNOT_SELL_ALL`, `OWNER_CAN_RECLAIM`, `OWNER_CAN_CHANGE_BALANCE`, `HIDDEN_OWNER`, buy/sell tax ≥ 30 %, liquidity < $10k (or no pair) |
+| `CAUTION` | `MINTABLE`, `UNVERIFIED_CONTRACT`, `NEW_PAIR` (< 7 days), liquidity < $50k, tax ≥ 10 %, `DATA_MISSING` (any source failed: never SAFE on an outage), `CENTRALLY_ISSUED` |
+| `SAFE` | no rule fired |
+
+**Centrally issued:** issuer-native USDT/USDC on the 7 chains (by chain + address, see `CENTRALLY_ISSUED` in `rules.py`). Their owner-power flags become one reason, `CENTRALLY_ISSUED: issuer can freeze or change balances` (CAUTION, never DANGER). Honeypot, tax and liquidity rules still apply. Live: USDT → CAUTION, USDC → SAFE.
 
 Deterministic: same inputs → same `verdict` + `reasons`. Grok must quote `reasons`, never invent a verdict.
