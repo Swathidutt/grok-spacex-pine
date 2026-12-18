@@ -21,11 +21,30 @@ def test_tools_keep_names_params_and_docstrings():
     from livekit.agents.llm import utils
 
     schemas = {s["name"]: s for s in (utils.build_legacy_openai_schema(t, internally_tagged=True) for t in agent.TOOLS)}
-    assert set(schemas) == {"get_price", "check_token_risk", "check_domain", "risk_verdict"}
+    assert set(schemas) == {"get_price", "check_token_risk", "check_domain", "gather_crash_context", "risk_verdict"}
     assert list(schemas["check_token_risk"]["parameters"]["properties"]) == ["address", "chain"]
     assert schemas["check_token_risk"]["parameters"]["required"] == ["address"]
     assert schemas["check_domain"]["parameters"]["required"] == ["url"]
     assert "phishing" in schemas["check_domain"]["description"]
+
+
+def test_tool_list_includes_gather_crash_context():
+    from livekit.agents.llm import utils
+
+    schemas = {s["name"]: s for s in (utils.build_legacy_openai_schema(t, internally_tagged=True) for t in agent.TOOLS)}
+    crash = schemas["gather_crash_context"]
+    assert crash["parameters"]["required"] == ["asset"]
+    assert {"asset", "change_24h_pct", "portfolio_loss_pct", "threshold_pct", "force"} <= set(crash["parameters"]["properties"])
+
+
+def test_crash_context_result_kept_under_10kb():
+    snippet = "émoji 🚨 \"quoted\" line\n" * 200
+    result = {"ok": True, "asset": "USDC", "triggered": True,
+              "sources": [{"platform": "x", "label": "X", "url": "https://x.com/search?q=usdc", "snippet": snippet[:2500]}] * 3,
+              "errors": [], "note": "Quote them; never say buy/hold/sell."}
+    slim = agent._shrink(result)
+    assert slim["ok"] is True and len(slim["sources"]) == 3
+    assert len(json.dumps(slim)) <= agent.MAX_RESULT_BYTES
 
 
 def test_wrapper_passes_result_through():
@@ -137,5 +156,5 @@ def test_failed_reply_keeps_watching(monkeypatch):
 
 def test_instructions_cover_hard_rules():
     text = agent.INSTRUCTIONS.lower()
-    for phrase in ("risk_verdict", "never invent", "buy, sell or hold", "seed phrases", "private keys", "read-only", "shares their screen"):
+    for phrase in ("risk_verdict", "gather_crash_context", "verified", "rumour", "never invent", "buy, sell or hold", "seed phrases", "private keys", "read-only", "shares their screen"):
         assert phrase in text, phrase

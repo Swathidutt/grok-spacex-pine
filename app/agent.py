@@ -25,7 +25,7 @@ if os.getenv("PINE_ENV_FILE"):  # e.g. a .env kept in another checkout
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool  # noqa: E402
 from livekit.plugins import mazed  # noqa: E402
 
-from mcp_server.tools import domain, prices, rules, token_risk  # noqa: E402
+from mcp_server.tools import crash_context, domain, prices, rules, token_risk  # noqa: E402
 from monitor import incident as incident_state  # noqa: E402
 
 log = logging.getLogger("pine.agent")
@@ -53,6 +53,16 @@ Safety checks:
   you can see and check them with the tools. If you can't read one clearly, ask them to
   read it out or zoom in.
 
+Explaining a crash or big price move:
+- When explaining why an asset or portfolio dropped, call gather_crash_context with the asset
+  and the change_24h_pct from get_price, to get what news outlets and people on X are saying.
+- Say clearly what is verified and what is rumour. Verified means confirmed price data from
+  get_price, or a report from a named news outlet. Posts on X and unconfirmed claims are
+  rumour: say "people on X are saying" and never present them as fact.
+- Only repeat what the snippets actually say. Never invent a cause. If the tool fails or finds
+  nothing, say you couldn't find a clear reason yet.
+- Explaining a crash is never buy, sell or hold advice.
+
 Hard rules:
 - Never give buy, sell or hold advice, price predictions, or tell anyone what to do with
   their money. You give facts and the verdict; the decision is theirs.
@@ -70,6 +80,14 @@ def _shrink(result: Any) -> Any:
         slim = {k: v for k, v in result.items() if k not in ("raw_flags", "errors", "fetched_at", "registered_at")}
         if len(json.dumps(slim, default=str)) <= MAX_RESULT_BYTES:
             return slim
+        if isinstance(slim.get("sources"), list):  # gather_crash_context: clip snippets, keep the sources
+            per = MAX_RESULT_BYTES // (2 * max(len(slim["sources"]), 1))
+            slim["sources"] = [
+                {**src, "snippet": str(src.get("snippet", ""))[:per]} if isinstance(src, dict) else src
+                for src in slim["sources"]
+            ]
+            if len(json.dumps(slim, default=str)) <= MAX_RESULT_BYTES:
+                return slim
     return {"ok": False, "error": "result too large to read out", "truncated": json.dumps(result, default=str)[:2000]}
 
 
@@ -106,6 +124,7 @@ TOOLS = [
     pine_tool(prices.get_price),
     pine_tool(token_risk.check_token_risk),
     pine_tool(domain.check_domain),
+    pine_tool(crash_context.gather_crash_context),
     pine_tool(risk_verdict),
 ]
 
