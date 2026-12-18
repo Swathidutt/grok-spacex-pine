@@ -10,7 +10,7 @@ Test count when this was written: **219 offline tests** (`python -m pytest -q`),
 |---|---|---|---|
 | **Agent capability (30%)** | Picks the right tool, chains tool → verdict, speaks first unprompted, switches mode on screen share, survives slow or failed tools | `app/agent.py` (`PineAgent`, `ScamShieldAgent`, `pine_tool` with 25 s / 10 KB limits, `watch_incidents`, `ScreenShareTrigger`); 5 tools in `mcp_server/tools/`; `tests/test_judge_cases.py::test_07_crash_opens_incident_and_speak_first_prompt_mentions_it`, `::test_08_scam_shield_hands_off_once_per_screen_share`, `::test_05_tool_timeout_in_the_agent_is_never_safe`; `app/tests/test_agent.py::test_speaks_once_per_new_incident`, `::test_wrapper_turns_exceptions_into_errors`; `app/tests/test_scam_shield.py` | 💥 Simulate crash → Pine speaks first within about 2 s. 🖥️ Share screen on `/demo-scam` → "I can see your screen, let me check it" → DANGER |
 | **Usefulness & impact (25%)** | Real losses (honeypots, fake airdrops, panic selling at the bottom); real data, not mocks, in the live demo | README "The problem"; live sources GoPlus, DexScreener, Etherscan, RDAP, CoinGecko, Olostep (`mcp_server/tools/*.py`); judge cases 1–6 in `tests/test_judge_cases.py` (USDC SAFE, USDT CAUTION, `uniswap-airdrop-claim.xyz` and `un1swap.org` DANGER, honeypot DANGER, outage never SAFE) | Ask about USDC, then USDT, on the call: SAFE vs CAUTION (`CENTRALLY_ISSUED`) |
-| **Use of Grok Build (15%)** | **TODO, see below.** Nothing in the code uses Grok or the xAI API today (`XAI_API_KEY` is only in `.env.example`; the realtime model is Mazed Percept-1) | — | — |
+| **Use of Grok Build (15%)** | Grok Build as our coding agent: 5 commits on `main` co-authored by it (dashboard, opening report, Langfuse tracing, polling, recording). It is a build tool, not a runtime component: the live model is Mazed Percept-1 | `git log --grep "Grok Build"`: `f38eb2a` (PR #19), `42e8098` (PR #20), `426030a`, `adc3407` (PR #25), `2ff4f5b` (PR #26); see "How we used Grok Build" below | Langfuse trace of the tool calls (built with Grok Build, PR #19) |
 | **Creativity (15%)** | An agent that calls *you*; "the agent proposes, the rules decide"; Scam Shield triggered by the screen share itself | `mcp_server/tools/rules.py` (pure function, every reason names its rule: `tests/test_judge_cases.py::test_10_*`); `app/agent.py::ScreenShareTrigger`; `web/demo-scam.html` (inert: `::test_12_*`, `web/tests/test_demo_scam.py`) | The verdict reasons read aloud name the rule, e.g. "BRAND_LOOKALIKE" |
 | **Demo & pitch (15%)** | Live call, wow moment, safety lines, backup plan | `plan/11-pitch-script.md`; README "Run it"; `web/index.html` (Call, Share screen, Simulate crash, Reset, 10 scenarios); `mcp_server/scenarios/harness.py`; Langfuse trace of every tool call (`mcp_server/tracing.py`, `mcp_server/tests/test_tracing.py`); backup video | Full run: Call Pine → crash → Scam Shield → Langfuse trace → Reset |
 
@@ -51,11 +51,17 @@ The browser joins a fresh LiveKit room. Mazed Percept-1 is the realtime model: i
 
 **How we used Grok Build:**
 
-> **TODO (team to fill in, do not submit as is).** Write only what actually happened. Answer:
-> 1. Which parts of Pine were written or changed with Grok Build? Name files or PRs (e.g. `mcp_server/tools/rules.py`, PR #17 Scam Shield).
-> 2. What did you ask it to do, and what did you keep, change or throw away?
-> 3. One concrete example where it saved time or caught a bug.
-> 4. Does any running part of Pine call Grok / the xAI API? Today nothing in the code does (`XAI_API_KEY` is unused; the voice model is Mazed Percept-1). If that's right, don't claim "Grok is Pine's brain". Note that `plan/11-pitch-script.md` and `mcp_server/README.md` still say Grok talks or calls the tools.
+Grok Build was our coding agent during the event. Every commit it worked on carries the trailer `Co-authored-by: Grok Build <cursoragent@cursor.com>`, so the evidence is in the git history (`git log --grep "Grok Build"`). Five commits on `main`, all by Dhanish Gogri, reviewed by the team and merged:
+
+| Commit | Merged via | What it built | Size |
+|---|---|---|---|
+| `f38eb2a` | PR #19 | Langfuse tracing on every tool call (MCP server and voice agent); `risk_verdict` scores the verdict | 10 files, +389 / −27 |
+| `42e8098` | PR #20 | "Run & call" opens with a deterministic scenario report (`app/opening.py`), named agent dispatch from the join token, dashboard layout | 6 files, +676 / −155 |
+| `426030a` | merge `d82d4e6` | Dashboard portfolio card with synthetic data and a read-only wallet-address stub, demo scripts | 15 files, +1083 / −29 |
+| `adc3407` | PR #25 | Tighter dashboard polling, clearer linked-stub portfolio mode | 5 files, +204 / −54 |
+| `2ff4f5b` | PR #26 ("Made with Grok Build") | Checked in the backup demo recording via Git LFS | 4 files, +9 / −2 |
+
+Grok Build helped us build Pine; it is not part of Pine at runtime. The live voice and vision model is Mazed Percept-1, and SAFE / CAUTION / DANGER always comes from the fixed rules in `mcp_server/tools/rules.py`, never from a model.
 
 **Links:**
 - Repo: https://github.com/Swathidutt/grok-spacex-pine
