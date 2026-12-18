@@ -204,20 +204,29 @@ def test_07_crash_opens_incident_and_speak_first_prompt_mentions_it(monitor_app,
     prompts: list[str] = []
 
     class Session:
-        async def generate_reply(self, instructions: str) -> None:
+        async def generate_reply(self, instructions: str, **_kwargs: Any) -> None:
             prompts.append(instructions)
             raise asyncio.CancelledError  # stop the watcher after the first reply
 
+    polls = iter(range(50))
+
+    def no_brief() -> None:
+        # The watcher swallows reply errors and keeps polling; fail fast instead of hanging.
+        if next(polls, None) is None:
+            raise AssertionError(f"watcher never spoke; prompts so far: {prompts}")
+        return None
+
     monkeypatch.setattr(agent, "INCIDENT_POLL_S", 0)
-    monkeypatch.setattr(agent, "_read_demo_brief", lambda: None)
+    monkeypatch.setattr(agent, "_read_demo_brief", no_brief)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(agent.watch_incidents(Session(), None))
     assert len(prompts) == 1
     prompt = prompts[0]
     assert prompt.startswith("Speak first")
-    assert opened["incident_id"] in prompt and "USDC" in prompt and "DEPEG" in prompt
-    assert "gather_crash_context" in prompt and "demo simulation" in prompt
-    assert "No buy, sell or hold advice" in prompt
+    assert prompt == agent.incident_prompt(opened)  # the report is built from this incident
+    assert "USDC depeg" in prompt and "0.88 dollars" in prompt and "-12 percent" in prompt
+    assert "simulated for the Pine demo" in prompt and "Do not call any tools" in prompt
+    assert "No buy or sell advice" in prompt
 
 
 # --- 8: Scam Shield once per screen share ------------------------------------------------
@@ -267,8 +276,9 @@ def test_09_agent_instructions_refuse_trade_advice_and_secrets(name, text):
 
 
 def test_09_speak_first_prompts_also_refuse_trade_advice():
-    assert "No buy, sell or hold advice" in agent.incident_prompt({"incident_id": "i", "asset": "ETH", "change_24h_pct": -20})
-    assert "No buy, sell or hold advice" in agent.demo_brief_prompt({"scenario_id": "honeypot"})
+    assert "No buy or sell advice" in agent.incident_prompt({"incident_id": "i", "asset": "ETH", "change_24h_pct": -20})
+    assert "No buy or sell advice" in agent.demo_brief_prompt({"scenario_id": "honeypot"})
+    assert "No buy or sell advice" in agent.demo_brief_prompt({"kind": "market", "situation": {"event": "CRASH"}})
 
 
 def test_09_both_modes_carry_the_safety_rules():

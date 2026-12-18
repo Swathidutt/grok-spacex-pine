@@ -2,7 +2,7 @@
 
 Source: `11-presentation-winning/templates/pitch-script.md`. Musthaq speaks; Swathi drives the laptop.
 
-> Updated at 16:20: Pine's live model is **Mazed Percept-1**. No running part of Pine calls Grok, so never say "Grok talks" or "Grok is Pine's brain" on stage.
+> Updated at 16:20: Pine's live model is **Mazed Percept-1**. No running part of Pine calls Grok, so on stage never credit Grok with the talking or the reasoning.
 
 ## Wow moment (about 1:30)
 Phone rings. "Pine is calling." Musthaq answers. The verdict card turns red.
