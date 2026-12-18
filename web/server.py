@@ -2,6 +2,7 @@
 
 Run from the repo root:  python -m web.server   ->  http://127.0.0.1:8200
   GET  /              dashboard (web/index.html)
+  GET  /demo-scam     fake airdrop page for the Scam Shield demo (web/demo-scam.html)
   GET  /scenarios     10 demo scenarios (catalog)
   POST /run           {"scenario": "<id>"} → optional monitor crash + demo brief
   POST /token         LiveKit join token for a fresh room
@@ -39,6 +40,7 @@ MONITOR_URL = os.getenv("PINE_MONITOR_URL", "http://127.0.0.1:8100").rstrip("/")
 ROOM_PREFIX = "pine-"
 TOKEN_TTL = timedelta(minutes=30)
 INDEX = Path(__file__).resolve().parent / "index.html"
+DEMO_SCAM = Path(__file__).resolve().parent / "demo-scam.html"
 STATE_DIR = ROOT / ".pine_state"
 BRIEF_PATH = STATE_DIR / "demo_brief.json"
 
@@ -90,6 +92,21 @@ def _write_brief(scenario: dict, phone: str | None = None) -> dict:
 
 async def index(_: Request) -> Response:
     return FileResponse(INDEX, media_type="text/html")
+
+
+async def demo_scam(_: Request) -> Response:
+    """Static fake airdrop page for the Scam Shield demo. No scripts; nothing connects or sends data."""
+    return FileResponse(
+        DEMO_SCAM,
+        media_type="text/html",
+        headers={
+            # Belt and braces: even if someone edits the page, the browser won't run scripts,
+            # submit forms or load anything from elsewhere.
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 async def token(_: Request) -> JSONResponse:
@@ -186,6 +203,7 @@ async def brief(_: Request) -> JSONResponse:
 app = Starlette(
     routes=[
         Route("/", index, methods=["GET"]),
+        Route("/demo-scam", demo_scam, methods=["GET"]),
         Route("/token", token, methods=["POST"]),
         Route("/scenarios", scenarios, methods=["GET"]),
         Route("/run", run_scenario, methods=["POST"]),

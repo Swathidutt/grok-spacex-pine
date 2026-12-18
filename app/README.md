@@ -70,3 +70,19 @@ python -m pytest app/tests -q        # offline: tool wrapper limits, incident wa
 ## Limits (Percept-1 beta)
 
 English only; voice fixed per session; no session resumption (a dropped connection ends the call); concurrent sessions per key are limited during the beta.
+
+## Scam Shield (screen share)
+
+When a participant starts a **screen share**, Pine says "I can see your screen, let me check it" and hands off to `ScamShieldAgent`. That agent reads every website address and 0x address on screen, runs `check_domain` / `check_token_risk` and `risk_verdict`, and speaks the verdict plus the top two reasons. On DANGER it tells the user not to connect a wallet or sign anything. Then it calls `scam_check_done` to hand back to normal Pine. It triggers once per screen-share track; a new share triggers again. Percept-1 keeps the same session across the handoff and picks up the new instructions and tools (see percept.mazed.ai, "Multi-agent handoffs").
+
+Demo:
+
+```bash
+python -m web.server              # http://127.0.0.1:8200
+```
+
+1. Start a call from the dashboard.
+2. Click **🛡️ Scam Shield demo** to open the fake airdrop page (`/demo-scam`) in a new tab.
+3. Share that tab. Pine should flag `uniswap-airdrop-claim.xyz` as **DANGER** (brand lookalike).
+
+The demo page has no scripts, no forms and no wallet code, and it's served with a CSP that blocks scripts and form posts.
