@@ -146,6 +146,20 @@ CoinGecko **demo** key: historical prices only for the **past 365 days**.
 
 ---
 
+## Scenario harness (task 18)
+
+One command for the five golden paths: crash · honeypot · fake domain · USDT CAUTION · USDC SAFE.
+
+```bash
+python -m mcp_server.scenarios.harness          # offline (mocked HTTP) — CI / demo laptop
+python -m mcp_server.scenarios.harness --live   # live GoPlus/Etherscan/RDAP for stables + domain
+python -m pytest mcp_server/tests/test_scenarios.py -q
+```
+
+Done when all five print `PASS`.
+
+---
+
 ## Crash context (Olostep)
 
 When an asset/portfolio drop is ≥ `CRASH_CONTEXT_THRESHOLD_PCT` (default 5), call MCP tool `gather_crash_context`. It scrapes **X search + Google News + CoinDesk** via Olostep and returns snippets for Pine to quote.
