@@ -146,6 +146,20 @@ CoinGecko **demo** key: historical prices only for the **past 365 days**.
 
 ---
 
+## Crash context (Olostep)
+
+When an asset/portfolio drop is ≥ `CRASH_CONTEXT_THRESHOLD_PCT` (default 5), call MCP tool `gather_crash_context`. It scrapes **X search + Google News + CoinDesk** via Olostep and returns snippets for Pine to quote.
+
+```bash
+# .env
+OLOSTEP_API_KEY=...          # redeem promo GRKOLO50K at https://www.olostep.com/dashboard/plans
+CRASH_CONTEXT_THRESHOLD_PCT=5
+```
+
+Below the threshold the tool returns `triggered: false` and spends no credits.
+
+---
+
 ## Adding a tool (Swathi)
 
 1. Write an `async` function with type hints + docstring in `mcp_server/tools/<file>.py`.

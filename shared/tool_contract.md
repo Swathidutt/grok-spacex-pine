@@ -235,6 +235,42 @@ Gathers facts for the voice script; still no buy/sell language.
 
 ---
 
+### `gather_crash_context` — IN PROGRESS (Dhanish)
+
+When an asset or portfolio loss is ≥ `threshold_pct` (default **5%** absolute), scrape **X search + Google News + CoinDesk** via **Olostep** and return snippets for the voice agent.
+
+**In:**
+| Field | Required | Notes |
+|---|---|---|
+| `asset` | yes | e.g. `USDC`, `ETH` |
+| `change_24h_pct` | no | from `get_price` |
+| `portfolio_loss_pct` | no | portfolio MTM loss % |
+| `threshold_pct` | no | default `5` |
+| `force` | no | scrape even below threshold (demo) |
+
+**Out:**
+```json
+{
+  "ok": true,
+  "asset": "USDC",
+  "triggered": true,
+  "threshold_pct": 5.0,
+  "observed_loss_pct": 12.0,
+  "change_24h_pct": -12.0,
+  "sources": [
+    {"platform": "x", "label": "X search (live)", "url": "https://x.com/search?...", "snippet": "..."},
+    {"platform": "news", "label": "Google News", "url": "https://news.google.com/...", "snippet": "..."}
+  ],
+  "errors": [],
+  "source": "olostep-live",
+  "note": "Snippets are scraped public pages. Quote them; never invent causes; never say buy/hold/sell."
+}
+```
+
+Below threshold → `triggered: false`, empty `sources` (no Olostep credits spent). Needs `OLOSTEP_API_KEY` (promo `GRKOLO50K`).
+
+---
+
 ### `risk_verdict` — DONE (Swathi)
 
 **In:** `facts` = the whole `check_token_risk` or `check_domain` output, unchanged. Pure function in `mcp_server/tools/rules.py`: no network, no LLM.
